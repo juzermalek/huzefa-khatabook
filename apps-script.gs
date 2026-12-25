@@ -182,8 +182,11 @@ function eRow_(e, pname) {
 function sortE_(a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0); }
 
 function apply_(ops) {
-  const parties = readParties_(); const pById = {}; parties.forEach(function (p) { pById[p.id] = p; });
+  let parties = null; const pById = {};
+  const loadP = function () { if (parties) return; parties = readParties_(); parties.forEach(function (p) { pById[p.id] = p; }); };
   const E = E_(), P = P_();
+  const many = ops.filter(function (o) { return o.op === 'entry' || o.op === 'delEntry'; }).length > 10;
+  const rowOf = function (id) { if (many || idRow) return ids()[String(id)] || 0; const r = find_(E, 7, id); return r > 0 ? r : 0; };
   let appendE = [], partiesDirty = false, idRow = null, appendIds = {}, bin = [];
   const now = new Date();
   const binRow = function (what, r, p) { // r = Entries row values (or null for a party)
@@ -197,16 +200,16 @@ function apply_(ops) {
       if (idRow) appendE.forEach(function (r, i) { idRow[r[6]] = start + i; }); appendE = []; appendIds = {}; } };
   ops.forEach(function (o) {
     if (o.op === 'replaceAll') {
-      appendE = []; appendIds = {}; idRow = null;
+      appendE = []; appendIds = {}; idRow = null; parties = [];
       const ps = o.parties.map(function (p) { return { id: p.id, name: p.name, phone: p.phone || '', opening: p.opening || 0, created: p.created || '' }; });
-      parties.length = 0; Object.keys(pById).forEach(function (k) { delete pById[k]; });
+      Object.keys(pById).forEach(function (k) { delete pById[k]; });
       ps.forEach(function (p) { parties.push(p); pById[p.id] = p; });
       const n = E.getLastRow(); if (n > 1) E.getRange(2, 1, n - 1, NE).clearContent();
       const es = o.entries.slice().sort(sortE_);
       if (es.length) E.getRange(2, 1, es.length, NE).setValues(es.map(function (e) { return eRow_(e, (pById[e.pid] || {}).name || ''); }));
       partiesDirty = true;
     } else if (o.op === 'party') {
-      const p = o.p, old = pById[p.id];
+      loadP(); const p = o.p, old = pById[p.id];
       if (old) {
         const renamed = old.name !== p.name;
         old.name = p.name; old.phone = p.phone || ''; old.opening = p.opening || 0;
@@ -225,7 +228,7 @@ function apply_(ops) {
         if (!partiesDirty) { const row = P.getLastRow() + 1; P.getRange(row, 1, 1, NP).setValues([pRow_(np, row)]); }
       }
     } else if (o.op === 'delParty') {
-      flush();
+      flush(); loadP();
       const dp = pById[o.id] || { id: o.id, name: '?', phone: '', opening: 0 };
       const i = parties.findIndex(function (p) { return p.id === o.id; }); if (i >= 0) parties.splice(i, 1); delete pById[o.id];
       bin.push(binRow('Party deleted', null, dp));
@@ -236,8 +239,8 @@ function apply_(ops) {
         if (keep.length !== v.length) { E.getRange(2, 1, n - 1, NE).clearContent(); if (keep.length) E.getRange(2, 1, keep.length, NE).setValues(keep); } }
       partiesDirty = true;
     } else if (o.op === 'entry') {
-      const e = o.e, pn = (pById[e.pid] || {}).name || '';
-      const row = ids()[String(e.id)];
+      const e = o.e; let pn = o.pn; if (!pn) { loadP(); pn = (pById[e.pid] || {}).name || ''; }
+      const row = rowOf(e.id);
       if (row) {
         const rg = E.getRange(row, 1, 1, NE), old = rg.getValues()[0], nw = eRow_(e, pn);
         const same = iso_(old[0]) === e.date && String(old[2]) === String(nw[2]) && num_(old[3]) === num_(nw[3]) && num_(old[4]) === num_(nw[4]) && String(old[5]) === String(nw[5]);
@@ -247,7 +250,7 @@ function apply_(ops) {
       else if (appendIds[e.id] !== undefined) appendE[appendIds[e.id]] = eRow_(e, pn);
       else { appendIds[e.id] = appendE.length; appendE.push(eRow_(e, pn)); }
     } else if (o.op === 'delEntry') {
-      flush(); const row = ids()[String(o.id)];
+      flush(); const row = rowOf(o.id);
       if (row) { bin.push(binRow('Deleted', E.getRange(row, 1, 1, NE).getValues()[0])); E.deleteRow(row); idRow = null; }
     } else if (o.op === 'unbin') { // restore done / delete forever: remove these rows from the Recycle Bin
       const B = B_(), n = B.getLastRow(), del = {}; (o.ids || []).forEach(function (x) { del[x] = 1; });
@@ -257,7 +260,7 @@ function apply_(ops) {
   });
   flush();
   if (bin.length) { const B = B_(); B.getRange(B.getLastRow() + 1, 1, bin.length, NB).setValues(bin); B.getRange('A:A').setNumberFormat('dd-mmm-yyyy hh:mm'); B.getRange('C:C').setNumberFormat('dd-mmm-yyyy'); }
-  if (partiesDirty) writeParties_(parties);
+  if (partiesDirty) { loadP(); writeParties_(parties); }
 }
 function readBin_() {
   const B = B_(), n = B.getLastRow(); if (n < 2) return [];
@@ -278,15 +281,20 @@ function doGet(e) {
   if (since > 0) { const ops = changesSince_(since); if (ops) return out_({ ok: true, rev: cur, ops: ops }); }
   if (cur === 0) props_().setProperty('REV', '1');
   const d = readAll_();
-  return out_({ ok: true, rev: rev_(), parties: d.parties, entries: d.entries, sheet: ss_().getUrl() });
+  return out_({ ok: true, c: 1, rev: rev_(), sheet: ss_().getUrl(),
+    parties: d.parties.map(function (p) { return [p.id, p.name, p.phone, p.opening, p.created]; }),
+    entries: d.entries.map(function (x) { return [x.id, x.pid, x.date, x.type === 'gave' ? 1 : 0, x.amount, x.note, x.ts]; }) });
 }
 function doPost(e) {
   const d = JSON.parse(e.postData.contents);
   if (d.k !== KEY) return out_({ error: 'Wrong key' });
   const ops = d.ops || [];
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try { apply_(ops); } finally { lock.releaseLock(); }
-  const logOps = ops.map(function (o) { const x = JSON.parse(JSON.stringify(o)); delete x.qid; return x; });
-  const rev = ops.length ? bump_(logOps) : rev_();
-  return out_({ ok: true, done: ops.map(function (o) { return o.qid; }), rev: rev, sheet: ss_().getUrl() });
+  let rev;
+  try {
+    apply_(ops);
+    const logOps = ops.map(function (o) { const x = JSON.parse(JSON.stringify(o)); delete x.qid; delete x.pn; return x; });
+    rev = ops.length ? bump_(logOps, true) : rev_();
+  } finally { lock.releaseLock(); }
+  return out_({ ok: true, done: ops.map(function (o) { return o.qid; }), rev: rev });
 }

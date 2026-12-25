@@ -368,53 +368,63 @@ function binRestore(g){
 // ---------- Google Sheet sync ----------
 let CFG=JSON.parse(localStorage.getItem('hk-cfg')||'null');
 (function(){const h=new URLSearchParams(location.hash.slice(1));if(h.get('u')&&h.get('k')){CFG={url:h.get('u'),key:h.get('k')};localStorage.setItem('hk-cfg',JSON.stringify(CFG));history.replaceState(null,'',location.pathname)}})();
-const SYNC={state:CFG?'wait':'off',msg:CFG?'Connecting…':'Not connected',busy:false,again:false,sheet:localStorage.getItem('hk-sheet')||''};
-function syncIcon(){return{off:'☁︎',wait:'⟳',ok:'✅',err:'⚠️',busy:'⟳'}[SYNC.state]||'☁︎'}
+const SYNC={pushing:false,pulling:false,pushErr:null,pullErr:null,keyErr:false,msg:CFG?'Connecting…':'Not connected',lastOk:0,tries:0,sheet:localStorage.getItem('hk-sheet')||''};
 function syncLabel(){const n=S&&S.queue?S.queue.length:0;
  if(!CFG)return['off','☁ Not linked'];
- if(SYNC.state==='err')return['err',/Wrong/.test(SYNC.msg)?'⚠ Wrong key':'⚠ Offline'+(n?' · '+n:'')];
- if(SYNC.state==='busy')return['busy','<i>⟳</i> '+(n?'Saving '+n:'Loading')];
- if(n)return['wait','● '+n+' pending'];
- if(SYNC.state==='ok')return['ok','✓ Synced'];
- return['busy','<i>⟳</i> Connecting']}
-function syncBadge(){const[c,l]=syncLabel();return`<button class="syb ${c}" title="${esc(SYNC.msg)}">${l}</button>`}
-function paintSync(){const[c,l]=syncLabel();document.querySelectorAll('.syb').forEach(b=>{b.className='syb '+c;b.innerHTML=l;b.title=SYNC.msg})}
-document.addEventListener('click',e=>{if(!e.target.closest('.syb'))return;if(!CFG)return go({name:'settings'});toast(SYNC.msg);sync(true)});
-
-function setSync(state,msg){SYNC.state=state;SYNC.msg=msg;paintSync();const m=$('#symsg');if(m)m.textContent=msg}
-let syncT=null;
-function op(o){if(!CFG)return;o=JSON.parse(JSON.stringify(o));o.qid=uid();S.queue.push(o);save();setSync('wait',S.queue.length+' change(s) waiting');clearTimeout(syncT);syncT=setTimeout(()=>sync(false),250)}
-function uploadAll(){S.queue=[{op:'replaceAll',qid:uid(),parties:S.parties,entries:S.entries}];save();setSync('busy','Uploading '+S.entries.length+' entries…');sync(true)}
-async function api(body){const r=body?await fetch(CFG.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({k:CFG.key},body))})
-  :await fetch(CFG.url+'?k='+encodeURIComponent(CFG.key)+'&t='+Date.now());const j=await r.json();if(j.error)throw new Error(j.error);if(j.sheet){SYNC.sheet=j.sheet;localStorage.setItem('hk-sheet',j.sheet)}return j}
+ if(SYNC.keyErr)return['err','⚠ Wrong key'];
+ if(n){if(SYNC.pushing)return['busy','<i>⟳</i> Saving '+n];if(SYNC.pushErr||navigator.onLine===false)return['err','⚠ Offline · '+n];return['wait','● '+n+' pending']}
+ if(SYNC.pulling&&!S.rev&&!SYNC.lastOk)return['busy','<i>⟳</i> Loading'];
+ if(SYNC.pullErr&&!SYNC.lastOk)return['err','⚠ Offline'];
+ return['ok','✓ Synced']}
+function syncMsg(){const n=S&&S.queue?S.queue.length:0;if(!CFG)return'Not connected';if(SYNC.keyErr)return'Wrong secret word – check Settings';
+ if(n)return SYNC.pushing?'Saving '+n+' change(s)…':(SYNC.pushErr||navigator.onLine===false)?'No internet – '+n+' change(s) saved on this phone, will send automatically':n+' change(s) waiting';
+ return SYNC.lastOk?'Synced with Google Sheet · '+new Date(SYNC.lastOk).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}):(SYNC.pulling?'Loading…':'Connecting…')}
+function syncBadge(){const[c,l]=syncLabel();return`<button class="syb ${c}" title="${esc(syncMsg())}">${l}</button>`}
+function paintSync(){const[c,l]=syncLabel();SYNC.msg=syncMsg();document.querySelectorAll('.syb').forEach(b=>{b.className='syb '+c;b.innerHTML=l;b.title=SYNC.msg});const m=$('#symsg');if(m)m.textContent=SYNC.msg}
+function setSync(){paintSync()}
+document.addEventListener('click',e=>{if(!e.target.closest('.syb'))return;if(!CFG)return go({name:'settings'});toast(syncMsg());SYNC.tries=0;sync(true)});
+async function tfetch(url,opt,ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);try{return await fetch(url,Object.assign({signal:c.signal,cache:'no-store'},opt||{}))}finally{clearTimeout(t)}}
+async function api(body,ms){const r=await tfetch(CFG.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({k:CFG.key},body))},ms||25000);
+ const j=await r.json();if(j.error)throw new Error(j.error);if(j.sheet){SYNC.sheet=j.sheet;localStorage.setItem('hk-sheet',j.sheet)}return j}
+let pushT=null,retryT=null;
+function op(o){if(!CFG)return;o=JSON.parse(JSON.stringify(o));o.qid=uid();
+ if(o.op==='entry'){const p=party(o.e.pid);if(p)o.pn=p.name}
+ S.queue.push(o);save();paintSync();clearTimeout(pushT);pushT=setTimeout(push,60)}
+function uploadAll(){S.queue=[{op:'replaceAll',qid:uid(),parties:S.parties,entries:S.entries}];save();paintSync();push()}
+// SAVE channel: sends changes straight away, never waits for downloads
+async function push(){if(!CFG||SYNC.pushing||!S.queue.length)return;SYNC.pushing=true;clearTimeout(retryT);retryT=null;paintSync();
+ try{while(S.queue.length){const big=S.queue[0].op==='replaceAll';const batch=big?[S.queue[0]]:S.queue.slice(0,500).filter(o=>o.op!=='replaceAll');
+   const j=await api({ops:batch},big||batch.length>50?180000:20000);const done=new Set(j.done||[]);S.queue=S.queue.filter(o=>!done.has(o.qid));
+   if(big){S.rev=0;toast('Uploaded to Google Sheet ✓')}save();SYNC.pushSeq=(SYNC.pushSeq||0)+1;SYNC.pushErr=null;SYNC.keyErr=false;SYNC.tries=0;SYNC.lastOk=Date.now();paintSync();
+   if(view.name==='party'&&document.querySelector('.pend'))rerender()}
+  if(S.rev===0&&!SYNC.pulling)pull()}
+ catch(e){SYNC.pushErr=e;if(/Wrong key/.test(e.message))SYNC.keyErr=true;else{SYNC.tries++;retryT=setTimeout(push,Math.min(30000,1500*2**SYNC.tries))}}
+ finally{SYNC.pushing=false;paintSync();if(S.queue.length&&!SYNC.pushErr)push()}}
 function applyRemote(ops){let ch=false;const ei={};S.entries.forEach((e,i)=>ei[e.id]=i);
  for(const o of ops){
-  if(o.op==='entry'){const i=ei[o.e.id];if(i===undefined){ei[o.e.id]=S.entries.length;S.entries.push(o.e)}else S.entries[i]=o.e;ch=true}
+  if(o.op==='entry'){if(S.queue.some(q=>q.op==='entry'&&q.e.id===o.e.id))continue;const i=ei[o.e.id];if(i===undefined){ei[o.e.id]=S.entries.length;S.entries.push(o.e)}else S.entries[i]=o.e;ch=true}
   else if(o.op==='delEntry'){const i=ei[o.id];if(i!==undefined){S.entries.splice(i,1);S.entries.forEach((e,k)=>ei[e.id]=k);delete ei[o.id];ch=true}}
   else if(o.op==='party'){const p=party(o.p.id);if(p)Object.assign(p,o.p);else S.parties.push(o.p);ch=true}
   else if(o.op==='delParty'){S.parties=S.parties.filter(p=>p.id!==o.id);S.entries=S.entries.filter(e=>e.pid!==o.id);S.entries.forEach((e,k)=>ei[e.id]=k);ch=true}}
  return ch}
-async function sync(pull){if(!CFG)return;if(SYNC.busy){SYNC.again=true;SYNC.pull=SYNC.pull||pull;return}SYNC.busy=true;
- try{while(S.queue.length){const batch=S.queue[0].op==='replaceAll'?[S.queue[0]]:S.queue.slice(0,500).filter(o=>o.op!=='replaceAll');
-   const big=batch[0].op==='replaceAll';setSync('busy',big?'Uploading '+batch[0].entries.length+' entries to Google Sheet…':'Saving '+S.queue.length+' change(s)…');
-   const j=await api({ops:batch});const done=new Set(j.done||[]);S.queue=S.queue.filter(o=>!done.has(o.qid));if(big)S.rev=0;save();if(big)toast('Uploaded to Google Sheet ✓');
-   if(view.name==='party')rerender();else paintSync()}
-  if(pull||SYNC.pull){SYNC.pull=false;const first=!S.rev;if(first)setSync('busy','Loading from Google Sheet…');
-   const r=await fetch(CFG.url+'?k='+encodeURIComponent(CFG.key)+'&rev='+(S.rev||'')+'&t='+Date.now());const j=await r.json();if(j.error)throw new Error(j.error);
-   if(j.sheet){SYNC.sheet=j.sheet;localStorage.setItem('hk-sheet',j.sheet)}
-   if(j.same){}
-   else if(j.ops){if(applyRemote(j.ops)){save();rerender()}S.rev=j.rev;save()}
-   else if(!S.queue.length){if(!j.entries.length&&!j.parties.length&&S.entries.length){SYNC.busy=false;setSync('ok','Sheet is empty');
-      confirmBox(`Your Google Sheet is empty. Upload all ${S.entries.length.toLocaleString('en-IN')} entries from this phone to it?`,'Upload',uploadAll);return}
-    S.parties=j.parties;S.entries=j.entries;S.rev=j.rev||0;S.started=1;save();rerender()}}
-  SYNC.lastOk=Date.now();setSync('ok','Synced with Google Sheet · '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}))}
- catch(e){setSync('err',/Wrong key/.test(e.message)?'Wrong secret word – check Settings':(S.queue.length?'Offline – '+S.queue.length+' change(s) waiting':'Offline – showing saved copy'))}
- finally{SYNC.busy=false;if(SYNC.again){SYNC.again=false;sync(SYNC.pull)}}}
-// check the sheet for changes from other phones every 10 s while the app is open
-setInterval(()=>{if(CFG&&S&&document.visibilityState==='visible'&&!SYNC.busy)sync(S.rev>0)},10000);
+// DOWNLOAD channel: only fetches what changed since last time (a few bytes when nothing changed)
+async function pull(){if(!CFG||SYNC.pulling)return;SYNC.pulling=true;paintSync();
+ let again=false;try{const full=!S.rev,mark=SYNC.pushSeq||0;const r=await tfetch(CFG.url+'?k='+encodeURIComponent(CFG.key)+'&rev='+(S.rev||'')+'&t='+Date.now(),null,full?120000:20000);
+  const j=await r.json();if(j.error)throw new Error(j.error);if(j.sheet){SYNC.sheet=j.sheet;localStorage.setItem('hk-sheet',j.sheet)}
+  if(j.same){}
+  else if(j.ops){if(applyRemote(j.ops)){save();rerender()}S.rev=j.rev;save()}
+  else{if(j.c){j.parties=j.parties.map(a=>({id:a[0],name:a[1],phone:a[2],opening:a[3],created:a[4]}));j.entries=j.entries.map(a=>({id:a[0],pid:a[1],date:a[2],type:a[3]?'gave':'got',amount:a[4],note:a[5],ts:a[6]}))}
+   if(!j.entries.length&&!j.parties.length&&S.entries.length){SYNC.pulling=false;SYNC.lastOk=Date.now();paintSync();
+     confirmBox(`Your Google Sheet is empty. Upload all ${S.entries.length.toLocaleString('en-IN')} entries from this phone to it?`,'Upload',uploadAll);return}
+   if(!S.queue.length&&(SYNC.pushSeq||0)===mark){S.parties=j.parties;S.entries=j.entries;S.rev=j.rev||0;S.started=1;save();rerender()}else again=true}
+  SYNC.pullErr=null;SYNC.keyErr=false;SYNC.lastOk=Date.now()}
+ catch(e){SYNC.pullErr=e;if(/Wrong key/.test(e.message))SYNC.keyErr=true}
+ finally{SYNC.pulling=false;paintSync();if(again)setTimeout(pull,500)}}
+function sync(withPull){if(!CFG)return;push();if(withPull)pull()}
+setInterval(()=>{if(!CFG||!S||document.visibilityState!=='visible')return;if(S.queue.length&&!SYNC.pushing&&!retryT)push();if(S.rev>0)pull()},10000);
+addEventListener('online',()=>{SYNC.tries=0;push();pull()});addEventListener('offline',paintSync);
 function rerender(){if(document.querySelector('.mask'))return;const y=scrollY;render();scrollTo(0,y)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&CFG)sync(true)});
-addEventListener('online',()=>CFG&&sync(false));
 function sheetCard(){return`<div class="card"><h3>Google Sheet</h3>${CFG?`<p><b id="symsg">${esc(SYNC.msg)}</b><br>Every entry is saved to the Google Sheet. Changes made on another phone or in the sheet show up when the app is opened.</p>
   ${SYNC.sheet?`<button onclick="open('${esc(SYNC.sheet)}')">Open the Sheet</button>`:''}<button class="pri" id="g1">Sync now</button><button id="g2">Link for another phone</button><button id="g3">Upload this phone's data to Sheet</button><button id="g4" style="color:var(--red)">Disconnect</button>`
  :`<p>Paste the Web app link (ends with /exec) from the Apps Script and the secret word.</p><input id="cu" placeholder="https://script.google.com/macros/s/…/exec" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px"><input id="ck" placeholder="Secret word" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:10px"><button class="pri" id="g0">Connect</button>`}</div>`}
