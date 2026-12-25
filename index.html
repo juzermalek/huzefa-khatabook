@@ -21,7 +21,7 @@ header .sub{font-size:12px;opacity:.7;font-weight:400;letter-spacing:0}
 .syb.ok{background:#16a34a;color:#fff}.syb.wait{background:#f59e0b;color:#1f2937}.syb.busy{background:#3b82f6;color:#fff}
 .syb.err{background:#dc2626;color:#fff}.syb.off{background:rgba(255,255,255,.18);color:#fff}
 .syb i{font-style:normal;display:inline-block;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
-main{max-width:720px;margin:0 auto;padding-bottom:120px}
+main{max-width:720px;margin:0 auto;padding-bottom:230px}
 .sum{display:flex;gap:10px;padding:12px}
 .sum div{flex:1;background:var(--card);border-radius:12px;padding:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
 .sum small{display:block;color:var(--muted);font-size:12px}
@@ -63,14 +63,23 @@ main{max-width:720px;margin:0 auto;padding-bottom:120px}
 /* quick bar */
 .qbar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));z-index:6;box-shadow:0 -2px 10px rgba(0,0,0,.06)}
 .qin{max-width:720px;margin:0 auto}
-.qrow{display:flex;gap:8px;align-items:center}
+.qrow{display:flex;gap:8px;align-items:flex-end}
 .qrow input[type=text]{flex:1;min-width:0;padding:12px;border:1.5px solid var(--line);border-radius:10px;font-size:16px}
 .qrow input[type=text]:focus{outline:none;border-color:var(--ink)}
 .qdate{border:1px solid var(--line);border-radius:10px;padding:0 6px;height:46px;background:#fff;font-size:13px;width:118px}
 .qbtns{display:flex;gap:8px;margin-top:8px}
 .qbtns button{flex:1;border:0;border-radius:10px;padding:12px;font-weight:700;color:#fff;font-size:15px;cursor:pointer}
 .bgave{background:var(--red)}.bgot{background:var(--green)}
-.qhint{font-size:12px;color:var(--muted);margin-top:5px;min-height:16px}
+.qhint{font-size:12px;color:var(--muted);margin-top:4px;min-height:16px}
+.fld{flex:1;min-width:0}.fld label{display:block;font-size:11px;color:var(--muted);font-weight:600;margin:0 0 2px 2px;text-transform:uppercase;letter-spacing:.03em}
+.fld input[type=text]{width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;font-size:16px}
+.fld input[type=text]:focus{outline:none;border-color:var(--ink)}
+#qa{font-size:20px;font-weight:700}
+.qbtns .tg{background:#fff;border:2px solid var(--line);color:#6b7280;padding:11px 6px;font-size:14px}
+.qbtns .tg.gv.on{background:var(--red);border-color:var(--red);color:#fff}
+.qbtns .tg.gt.on{background:var(--green);border-color:var(--green);color:#fff}
+.qbtns .qsave{flex:1.1;background:#9ca3af;font-size:16px;letter-spacing:.05em}
+.qbtns .qsave.gave{background:var(--red)}.qbtns .qsave.got{background:var(--green)}
 /* modal */
 .mask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:#fff;width:100%;max-width:560px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
@@ -118,7 +127,7 @@ if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
 // ---------- state ----------
 let S=null; // {parties:[], entries:[], lastBackup}
 let view={name:'home'};
-let homeQ='',homeSort='recent',showN=200,lastDate=today();
+let QD={a:'',n:'',t:''},homeQ='',homeSort='recent',showN=200,lastDate=today();
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -182,7 +191,7 @@ function renderHome(){const{b,last,cnt}=balances();let get=0,give=0;for(const k 
 function backupNag(){const lb=S.lastBackup;const days=lb?(Date.now()-lb)/864e5:999;if(days<7)return'';
  return`<div class="card" style="margin-top:0;display:flex;align-items:center;gap:10px;padding:10px 12px"><div style="flex:1;font-size:13px">⚠️ ${lb?'Last backup '+Math.floor(days)+' days ago':'No backup yet'}. Data lives only on this phone.</div><button class="pri" id="bkn" style="margin:0">Backup</button></div>`}
 
-function openParty(id){showN=200;go({name:'party',id})}
+function openParty(id){showN=200;QD={a:'',n:'',t:''};go({name:'party',id})}
 function go(v){view=v;history.pushState(v,'');render();scrollTo(0,0)}
 window.onpopstate=e=>{view=e.state||{name:'home'};render()};
 
@@ -204,12 +213,16 @@ function renderParty(){const p=party(view.id);const pend=new Set((S.queue||[]).f
   <div class="acts">${p.phone?`<button class="chip" id="wa">WhatsApp balance</button><a class="chip" href="tel:${esc(p.phone)}" style="text-decoration:none">Call</a>`:''}
    <button class="chip" id="pr">Print / PDF</button><button class="chip" id="csv">Excel (CSV)</button></div>
   <div class="th"><span>Date · Details</span><span>You gave</span><span>You got</span></div>
-  ${html||'<div class="empty">No entries yet.<br>Type an amount and details below, e.g. <b>500 bike petrol</b></div>'}
+  ${html||'<div class="empty">No entries yet.<br>Enter the amount and details below, choose YOU GAVE or YOU GOT, then tap SAVE</div>'}
   ${rows.length>showN?`<button class="chip more" id="more">Show older entries (${rows.length-showN} more)</button>`:''}
   </main>
-  <div class="qbar"><div class="qin"><div class="qrow"><input type="text" id="ql" placeholder="Amount + details  e.g. 500 bike petrol" autocomplete="off" enterkeyhint="done">
-   <input type="date" class="qdate" id="qd" value="${lastDate}"></div><div class="qhint" id="qh"></div>
-   <div class="qbtns"><button class="bgave" id="qg">YOU GAVE −</button><button class="bgot" id="qt">YOU GOT +</button></div></div></div>`;
+  <div class="qbar"><div class="qin">
+   <div class="qrow"><div class="fld"><label for="qa">Amount ₹</label><input type="text" id="qa" inputmode="decimal" placeholder="0" autocomplete="off" enterkeyhint="next" value="${esc(QD.a)}"></div>
+    <div class="fld" style="flex:none"><label for="qd">Date</label><input type="date" class="qdate" id="qd" value="${lastDate}"></div></div>
+   <div class="fld" style="margin-top:6px"><label for="qn">Details</label><input type="text" id="qn" placeholder="e.g. bike petrol" autocomplete="off" enterkeyhint="done" value="${esc(QD.n)}"></div>
+   <div class="qhint" id="qh"></div>
+   <div class="qbtns"><button class="tg gv${QD.t==='gave'?' on':''}" data-t="gave">YOU GAVE −</button><button class="tg gt${QD.t==='got'?' on':''}" data-t="got">YOU GOT +</button>
+    <button class="qsave" id="qs">SAVE</button></div></div></div>`;
  $('#bk').onclick=()=>history.back();$('#ed').onclick=()=>partyForm(p);
  document.querySelectorAll('.en').forEach(r=>r.onclick=()=>entryForm(S.entries.find(e=>e.id===r.dataset.id)));
  const m=$('#more');if(m)m.onclick=()=>{showN+=500;renderParty()};
@@ -217,14 +230,21 @@ function renderParty(){const p=party(view.id);const pend=new Set((S.queue||[]).f
  $('#csv').onclick=()=>csv(p,rows);
  const wa=$('#wa');if(wa)wa.onclick=()=>{const t=`${p.name}, balance: ${inr(v)} ${v>0?'(you have to pay)':v<0?'(we have to pay)':'(settled)'} — HUZEFA KHATABOOK`;
   let ph=p.phone.replace(/\D/g,'');if(ph.length===10)ph='91'+ph;open('https://wa.me/'+ph+'?text='+encodeURIComponent(t))};
- const ql=$('#ql'),qh=$('#qh'),qd=$('#qd');
- ql.oninput=()=>{const r=parseLine(ql.value);qh.innerHTML=!ql.value.trim()?'':r?`<b>${inr(r.amount)}</b>${r.expr?' ('+esc(r.expr)+')':''} · ${esc(r.note)||'no details'}`:'<span class="give">Type an amount, e.g. 500 petrol</span>'};
+ const qa=$('#qa'),qn=$('#qn'),qh=$('#qh'),qd=$('#qd'),qs=$('#qs');
+ const paint=()=>{document.querySelectorAll('.tg').forEach(b=>b.classList.toggle('on',b.dataset.t===QD.t));qs.className='qsave'+(QD.t?' '+QD.t:'');
+  const r=parseLine(qa.value);qh.innerHTML=qa.value.trim()&&!r?'<span class="give">Amount is not valid</span>':r&&r.expr?'= <b>'+inr(r.amount)+'</b>':''};
+ qa.oninput=()=>{QD.a=qa.value;paint()};qn.oninput=()=>{QD.n=qn.value};
+ document.querySelectorAll('.tg').forEach(b=>b.onclick=()=>{QD.t=b.dataset.t;paint()});
  qd.onchange=()=>{lastDate=qd.value||today()};
- const add=type=>{const r=parseLine(ql.value);if(!r){qh.innerHTML='<span class="give">Type an amount first, e.g. 500 petrol</span>';ql.focus();return}
-  const e={id:uid(),pid:p.id,date:qd.value||today(),type,amount:r.amount,note:r.note,ts:Date.now()};S.entries.push(e);save();op({op:'entry',e});
-  view.hl=e.id;renderParty();toast((type==='gave'?'Gave ':'Got ')+inr(r.amount),()=>{S.entries=S.entries.filter(x=>x!==e);save();op({op:'delEntry',id:e.id});renderParty()});$('#ql').focus()};
- $('#qg').onclick=()=>add('gave');$('#qt').onclick=()=>add('got');
- ql.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ql.blur()}}}
+ qs.onclick=()=>{const r=parseLine(qa.value);
+  if(!r){qh.innerHTML='<span class="give">Enter the amount</span>';qa.focus();return}
+  if(!QD.t){qh.innerHTML='<span class="give">Choose YOU GAVE or YOU GOT</span>';return}
+  const type=QD.t,note=(r.note?r.note+' ':'')+qn.value.trim();
+  const e={id:uid(),pid:p.id,date:qd.value||today(),type,amount:r.amount,note:note.trim(),ts:Date.now()};S.entries.push(e);save();op({op:'entry',e});
+  QD={a:'',n:'',t:''};view.hl=e.id;renderParty();
+  toast('Saved: '+(type==='gave'?'Gave ':'Got ')+inr(r.amount),()=>{S.entries=S.entries.filter(x=>x!==e);save();op({op:'delEntry',id:e.id});renderParty()})};
+ qa.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();qn.focus()}};
+ qn.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();qn.blur()}};paint()}
 
 function csv(p,rows){const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
  const lines=[['Date','Details','You Gave (Debit)','You Got (Credit)','Balance'].join(',')].concat(rows.map(({e,bal})=>[e.date,q(e.note),e.type==='gave'?e.amount:'',e.type==='got'?e.amount:'',bal].join(',')));
@@ -329,7 +349,7 @@ async function sync(pull){if(!CFG)return;if(SYNC.busy){SYNC.again=true;SYNC.pull
   SYNC.lastOk=Date.now();setSync('ok','Synced with Google Sheet · '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}
  catch(e){setSync('err',/Wrong key/.test(e.message)?'Wrong secret word – check Settings':(S.queue.length?'Offline – '+S.queue.length+' change(s) waiting':'Offline – showing saved copy'))}
  finally{SYNC.busy=false;if(SYNC.again){SYNC.again=false;sync(false)}}}
-function rerender(){if(document.querySelector('.mask'))return;const a=document.activeElement;if(a&&a.id==='ql'&&a.value)return;const y=scrollY;render();scrollTo(0,y)}
+function rerender(){if(document.querySelector('.mask'))return;const a=document.activeElement;if(a&&(a.id==='qa'||a.id==='qn'))return;const y=scrollY;render();scrollTo(0,y)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&CFG)sync(true)});
 addEventListener('online',()=>CFG&&sync(false));
 function sheetCard(){return`<div class="card"><h3>Google Sheet</h3>${CFG?`<p><b id="symsg">${esc(SYNC.msg)}</b><br>Every entry is saved to the Google Sheet. Changes made on another phone or in the sheet show up when the app is opened.</p>
