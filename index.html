@@ -93,6 +93,12 @@ main{max-width:720px;margin:0 auto;padding-bottom:110px}
 .seg{display:flex;gap:8px}.seg button{flex:1;padding:11px;border-radius:10px;border:1.5px solid var(--line);background:#fff;font-weight:700;cursor:pointer}
 .seg .on.gv{background:var(--redbg);border-color:var(--red);color:var(--red)}
 .seg .on.gt{background:var(--greenbg);border-color:var(--green);color:var(--green)}
+.amtbox{border:1.5px solid var(--ink);border-radius:10px;padding:8px 12px;font-size:26px;font-weight:700;min-height:50px;cursor:text;word-break:break-all}
+.amtbox .ph{color:#c4c8cf}.amtbox .cur{display:inline-block;width:2px;height:26px;background:currentColor;vertical-align:-4px;margin-left:2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0 4px}.kp.hide{display:none}
+.kp button{padding:12px 0;font-size:20px;font-weight:600;border:0;border-radius:10px;background:#f1f3f6;color:#111827;cursor:pointer}
+.kp button:active{background:#dfe3e8}.kp .op{background:#e6ecf5;color:var(--ink);font-size:22px}.kp .fn{background:#fdecea;color:var(--red)}.kp .ok{background:var(--ink);color:#fff;font-size:16px}
 .toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:#111827;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
 .toast.on{opacity:.95}
 .toast button{background:none;border:0;color:#fbbf24;font-weight:700;margin-left:8px;pointer-events:auto}
@@ -108,6 +114,10 @@ main{max-width:720px;margin:0 auto;padding-bottom:110px}
 .srch-hit{font-size:12px;color:var(--gold);font-weight:600}
 @media print{header,.qbar,.acts,.fab,.search,.more{display:none!important}body{background:#fff}.en{break-inside:avoid}.ptitle{display:block!important}}
 .ptitle{display:none;padding:10px 14px}
+.rbar{background:var(--ink);padding:10px 12px 12px;margin-top:-1px}
+.rdates{display:flex;gap:8px}.rdates label{flex:1;font-size:11px;color:#cbd5e1;font-weight:600;text-transform:uppercase}
+.rdates input{display:block;width:100%;margin-top:3px;padding:9px;border:0;border-radius:8px;font-size:14px;background:#fff}
+.rquick{display:flex;gap:6px;overflow-x:auto;padding-top:8px;scrollbar-width:none}.rquick::-webkit-scrollbar{display:none}.rquick .chip{background:rgba(255,255,255,.14);color:#fff;border-color:transparent;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -147,12 +157,12 @@ const sortE=(a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.ts||0)-(b.ts||0);
 
 // quick-line parser: "500 bike petrol", "bike petrol 500", "100+50 chai"
 function parseLine(s){s=s.trim();if(!s)return null;const toks=s.split(/\s+/);
-  const isAmt=t=>/^₹?[\d,]*\.?\d+([+\-*x×][\d,]*\.?\d+)*$/.test(t);
+  const isAmt=t=>/^₹?[\d,]*\.?\d+([+\-*x×÷\/−][\d,]*\.?\d+)*$/.test(t);
   let idx=isAmt(toks[0])?0:isAmt(toks[toks.length-1])?toks.length-1:-1;if(idx<0)return null;
-  let expr=toks[idx].replace(/[₹,]/g,'').replace(/[x×]/g,'*');
-  let amt;try{if(!/^[\d.+\-*]+$/.test(expr))return null;amt=Function('return ('+expr+')')()}catch(e){return null}
+  let expr=toks[idx].replace(/[₹,]/g,'').replace(/[x×]/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
+  let amt;try{if(!/^[\d.+\-*\/]+$/.test(expr))return null;amt=Function('return ('+expr+')')()}catch(e){return null}
   if(!isFinite(amt)||amt<=0)return null;toks.splice(idx,1);
-  return{amount:Math.round(amt*100)/100,note:toks.join(' '),expr:/[+\-*]/.test(expr)?expr:null}}
+  return{amount:Math.round(amt*100)/100,note:toks.join(' '),expr:/[+\-*\/]/.test(expr)?expr:null}}
 
 // ---------- render ----------
 function render(){if(!S.parties.length&&!S.entries.length&&!S.started&&!CFG)return renderWelcome();
@@ -160,6 +170,8 @@ function render(){if(!S.parties.length&&!S.entries.length&&!S.started&&!CFG)retu
   if(view.name==='settings')return renderSettings();
   if(view.name==='search')return renderSearch();
   if(view.name==='bin')return renderBin();
+  if(view.name==='report'&&party(view.id))return renderReport();
+  if(view.name==='allreport')return renderAllReport();
   view={name:'home'};renderHome()}
 
 function renderWelcome(){$('#app').innerHTML=`<header><h1>HUZEFA KHATABOOK</h1></header><main><div class="welcome">
@@ -174,7 +186,7 @@ function renderHome(){const{b,last,cnt}=balances();let get=0,give=0;for(const k 
  ps.sort(srt[homeSort]);
  const sel=homeSort;
  $('#app').innerHTML=`<header><h1>HUZEFA KHATABOOK<br><span class="sub">${S.parties.length} parties · ${S.entries.length.toLocaleString("en-IN")} entries</span></h1>
-  ${syncBadge()}<button class="ib" id="gs" title="Search all entries">🔍</button><button class="ib" id="st" title="Settings">⚙</button></header><main>
+  ${syncBadge()}<button class="ib" id="rp" title="Report of all parties">📄</button><button class="ib" id="gs" title="Search all entries">🔍</button><button class="ib" id="st" title="Settings">⚙</button></header><main>
   <div class="sum"><div><small>You'll get</small><b class="get">${inr(get)}</b></div><div><small>You'll give</small><b class="give">${inr(give)}</b></div></div>
   ${backupNag()}
   <div class="search"><input id="q" placeholder="Search party…" value="${esc(homeQ)}"><select id="so">
@@ -186,7 +198,7 @@ function renderHome(){const{b,last,cnt}=balances();let get=0,give=0;for(const k 
  const qi=$('#q');qi.oninput=()=>{homeQ=qi.value;const p=qi.selectionStart;renderHome();const n=$('#q');n.focus();n.setSelectionRange(p,p)};
  $('#so').onchange=e=>{homeSort=e.target.value;renderHome()};
  document.querySelectorAll('.row').forEach(r=>r.onclick=()=>openParty(r.dataset.id));
- $('#add').onclick=()=>partyForm();$('#st').onclick=()=>go({name:'settings'});$('#gs').onclick=()=>go({name:'search',q:''});
+ $('#add').onclick=()=>partyForm();$('#st').onclick=()=>go({name:'settings'});$('#rp').onclick=()=>go({name:'allreport'});$('#gs').onclick=()=>go({name:'search',q:''});
  const bn=$('#bkn');if(bn)bn.onclick=backup}
 
 function backupNag(){const lb=S.lastBackup;const days=lb?(Date.now()-lb)/864e5:999;if(days<7)return'';
@@ -211,14 +223,14 @@ function renderParty(){const p=party(view.id);const pend=new Set((S.queue||[]).f
   <div class="ptitle"><b>HUZEFA KHATABOOK — ${esc(p.name)}</b><br>Total gave ${inr(tg)} · Total got ${inr(tt)} · Balance ${inr(v)} ${v>0?'Dr':v<0?'Cr':''}</div>
   <div class="pbal"><div class="l"><small>${v>0?"You'll get":v<0?"You'll give":'Settled up'}</small><br><b class="${v>0?'get':v<0?'give':''}">${inr(v)}</b></div>
    <div style="text-align:right;font-size:12px;color:var(--muted)">Gave <b class="give" style="font-size:13px">${inr(tg)}</b><br>Got <b class="get" style="font-size:13px">${inr(tt)}</b></div></div>
-  <div class="acts">${p.phone?`<button class="chip" id="wa">WhatsApp balance</button><a class="chip" href="tel:${esc(p.phone)}" style="text-decoration:none">Call</a>`:''}
+  <div class="acts"><button class="chip" id="rep" style="background:var(--ink);color:#fff;border-color:var(--ink)">📄 Report / PDF</button>${p.phone?`<button class="chip" id="wa">WhatsApp balance</button><a class="chip" href="tel:${esc(p.phone)}" style="text-decoration:none">Call</a>`:''}
    <button class="chip" id="pr">Print / PDF</button><button class="chip" id="csv">Excel (CSV)</button></div>
   <div class="th"><span>Date · Details</span><span>You gave</span><span>You got</span></div>
   ${html||'<div class="empty">No entries yet.<br>Tap YOU GAVE or YOU GOT below to add an entry</div>'}
   ${rows.length>showN?`<button class="chip more" id="more">Show older entries (${rows.length-showN} more)</button>`:''}
   </main>
   <div class="qbar"><div class="qin"><div class="qbtns" style="margin:0"><button class="bgave" id="qg">YOU GAVE −</button><button class="bgot" id="qt">YOU GOT +</button></div></div></div>`;
- $('#bk').onclick=()=>history.back();$('#ed').onclick=()=>partyForm(p);
+ $('#bk').onclick=()=>history.back();$('#ed').onclick=()=>partyForm(p);$('#rep').onclick=()=>go({name:'report',id:p.id});
  document.querySelectorAll('.en').forEach(r=>r.onclick=()=>entryForm(S.entries.find(e=>e.id===r.dataset.id)));
  const m=$('#more');if(m)m.onclick=()=>{showN+=500;renderParty()};
  $('#pr').onclick=()=>{showN=1e9;renderParty();setTimeout(()=>print(),100)};
@@ -226,23 +238,37 @@ function renderParty(){const p=party(view.id);const pend=new Set((S.queue||[]).f
  const wa=$('#wa');if(wa)wa.onclick=()=>{const t=`${p.name}, balance: ${inr(v)} ${v>0?'(you have to pay)':v<0?'(we have to pay)':'(settled)'} — HUZEFA KHATABOOK`;
   let ph=p.phone.replace(/\D/g,'');if(ph.length===10)ph='91'+ph;open('https://wa.me/'+ph+'?text='+encodeURIComponent(t))};
  $('#qg').onclick=()=>addForm(p,'gave');$('#qt').onclick=()=>addForm(p,'got')}
-function addForm(p,type){const gv=type==='gave';
- modal(`<h3 style="color:${gv?'var(--red)':'var(--green)'}">${gv?'YOU GAVE −':'YOU GOT +'} <span style="color:var(--muted);font-weight:400;font-size:14px">· ${esc(p.name)}</span></h3>
-  <label>Amount ₹</label><input id="aa" inputmode="decimal" autocomplete="off" placeholder="0" style="font-size:24px;font-weight:700;color:${gv?'var(--red)':'var(--green)'}">
-  <div id="ah" style="font-size:12px;color:var(--muted);min-height:16px;margin-top:3px"></div>
-  <label>Details</label><input id="an" autocomplete="off" placeholder="e.g. bike petrol" enterkeyhint="done">
-  <label>Date</label><input id="ad" type="date" value="${lastDate}">
-  <div class="btns"><button id="ac">Cancel</button><button class="pri" id="as" style="background:${gv?'var(--red)':'var(--green)'};border-color:${gv?'var(--red)':'var(--green)'}">SAVE</button></div>`,(m,close)=>{
-  const aa=m.querySelector('#aa'),an=m.querySelector('#an'),ah=m.querySelector('#ah');
-  aa.oninput=()=>{const r=parseLine(aa.value);ah.innerHTML=aa.value.trim()&&!r?'<span class="give">Amount is not valid</span>':r&&r.expr?'= <b>'+inr(r.amount)+'</b>':''};
-  aa.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();an.focus()}};
+function addForm(p,type){const gv=type==='gave',col=gv?'var(--red)':'var(--green)';
+ modal(`<h3 style="color:${col}">${gv?'YOU GAVE −':'YOU GOT +'} <span style="color:var(--muted);font-weight:400;font-size:14px">· ${esc(p.name)}</span></h3>
+  <label>Amount ₹</label><div id="aa" class="amtbox" style="color:${col}"><span id="aex"></span><span class="cur"></span></div>
+  <div id="ah" style="font-size:13px;color:var(--muted);min-height:18px;margin-top:3px"></div>
+  <div id="kp" class="kp">${['C','÷','×','⌫','7','8','9','−','4','5','6','+','1','2','3','=','00','0','.','✓'].map(k=>`<button type="button" data-k="${k}" class="${/[÷×−+=]/.test(k)?'op':k==='C'||k==='⌫'?'fn':k==='✓'?'ok':''}">${k==='✓'?'Next':k}</button>`).join('')}</div>
+  <label>Details</label><input id="an" data-nf autocomplete="off" placeholder="e.g. bike petrol" enterkeyhint="done">
+  <label>Date</label><input id="ad" data-nf type="date" value="${lastDate}">
+  <div class="btns"><button id="ac">Cancel</button><button class="pri" id="as" style="background:${col};border-color:${col}">SAVE</button></div>`,(m,close)=>{
+  let ex='';const aex=m.querySelector('#aex'),ah=m.querySelector('#ah'),an=m.querySelector('#an'),kp=m.querySelector('#kp');
+  const val=()=>parseLine(ex.replace(/[÷×−+.]+$/,''));
+  const show=()=>{aex.textContent=ex||'';aex.classList.toggle('ph',!ex);if(!ex)aex.textContent='0';const r=val();ah.innerHTML=r&&/[÷×−+]/.test(ex)?'= <b style="color:var(--ink);font-size:16px">'+inr(r.amount)+'</b>':''};
+  const key=k=>{const last=ex.slice(-1),isOp=c=>/[÷×−+]/.test(c);
+   if(k==='C')ex='';else if(k==='⌫')ex=ex.slice(0,-1);
+   else if(k==='='){const r=val();if(r)ex=String(r.amount)}
+   else if(k==='✓'){const r=val();if(r&&/[÷×−+]/.test(ex))ex=String(r.amount);kp.classList.add('hide');an.focus()}
+   else if(isOp(k)){if(!ex)return;ex=isOp(last)||last==='.'?ex.slice(0,-1)+k:ex+k}
+   else if(k==='.'){const seg=ex.split(/[÷×−+]/).pop();if(seg.includes('.'))return;ex+=seg?'.':'0.'}
+   else{const seg=ex.split(/[÷×−+]/).pop();if(seg.replace('.','').length>=9)return;if(seg==='0'&&k!=='.')ex=ex.slice(0,-1);ex+=k}
+   show()};
+  kp.querySelectorAll('button').forEach(b=>b.onclick=()=>key(b.dataset.k));
+  m.querySelector('#aa').onclick=()=>{an.blur();kp.classList.remove('hide')};
+  an.onfocus=()=>kp.classList.add('hide');
   an.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();m.querySelector('#as').click()}};
+  m.addEventListener('keydown',e=>{if(document.activeElement===an)return;if(/^[0-9.]$/.test(e.key))key(e.key);else if(e.key==='+')key('+');else if(e.key==='-')key('−');else if(e.key==='*'||e.key==='x')key('×');else if(e.key==='/')key('÷');else if(e.key==='Backspace')key('⌫');else if(e.key==='Enter'||e.key==='=')key('=')});
   m.querySelector('#ac').onclick=close;
-  m.querySelector('#as').onclick=()=>{const r=parseLine(aa.value);if(!r){ah.innerHTML='<span class="give">Enter the amount</span>';aa.focus();return}
+  m.querySelector('#as').onclick=()=>{const r=val();if(!r){ah.innerHTML='<span class="give">Enter the amount</span>';kp.classList.remove('hide');return}
    const d=m.querySelector('#ad').value||today();lastDate=d;
-   const e={id:uid(),pid:p.id,date:d,type,amount:r.amount,note:((r.note?r.note+' ':'')+an.value.trim()).trim(),ts:Date.now()};
+   const e={id:uid(),pid:p.id,date:d,type,amount:r.amount,note:an.value.trim(),ts:Date.now()};
    S.entries.push(e);save();op({op:'entry',e});close();view.hl=e.id;renderParty();
-   toast('Saved: '+(gv?'Gave ':'Got ')+inr(r.amount),()=>{S.entries=S.entries.filter(x=>x!==e);save();op({op:'delEntry',id:e.id});renderParty()})}})}
+   toast('Saved: '+(gv?'Gave ':'Got ')+inr(r.amount),()=>{S.entries=S.entries.filter(x=>x!==e);save();op({op:'delEntry',id:e.id});renderParty()})};
+  show()})}
 
 function csv(p,rows){const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
  const lines=[['Date','Details','You Gave (Debit)','You Got (Credit)','Balance'].join(',')].concat(rows.map(({e,bal})=>[e.date,q(e.note),e.type==='gave'?e.amount:'',e.type==='got'?e.amount:'',bal].join(',')));
@@ -280,7 +306,7 @@ function renderSettings(){const n=S.entries.length;
 
 // ---------- forms ----------
 function modal(html,bind){const m=document.createElement('div');m.className='mask';m.innerHTML=`<div class="sheet">${html}</div>`;document.body.appendChild(m);
- const close=()=>m.remove();m.onclick=e=>{if(e.target===m)close()};bind(m,close);const f=m.querySelector('input,textarea');if(f)setTimeout(()=>f.focus(),50)}
+ const close=()=>m.remove();m.onclick=e=>{if(e.target===m)close()};bind(m,close);const f=m.querySelector('input:not([data-nf]),textarea');if(f)setTimeout(()=>f.focus(),50)}
 function confirmBox(msg,ok,fn){modal(`<h3>${esc(msg)}</h3><div class="btns"><button id="c0">Cancel</button><button class="pri" id="c1">${esc(ok)}</button></div>`,(m,close)=>{m.querySelector('#c0').onclick=close;m.querySelector('#c1').onclick=()=>{close();fn()}})}
 
 function partyForm(p){modal(`<h3>${p?'Edit party':'Add party'}</h3><label>Name</label><input id="pn" value="${esc(p?.name||'')}"><label>Mobile (optional)</label><input id="pp" type="tel" inputmode="tel" value="${esc(p?.phone||'')}">
@@ -322,6 +348,97 @@ function pickFile(){const f=$('#file');f.value='';f.onchange=async()=>{const fil
  catch(e){toast('This is not a HUZEFA KHATABOOK file')}};f.click()}
 
 
+
+
+// ---------- Reports + PDF ----------
+const RF={from:'',to:'',q:'',f:'all'}; // report filters (shared by party + all-parties report)
+function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function quick(k){const t=new Date(),y=t.getFullYear(),m=t.getMonth();
+ if(k==='all'){RF.from='';RF.to=''}else if(k==='tm'){RF.from=ymd(new Date(y,m,1));RF.to=ymd(t)}
+ else if(k==='lm'){RF.from=ymd(new Date(y,m-1,1));RF.to=ymd(new Date(y,m,0))}else if(k==='3m'){RF.from=ymd(new Date(y,m-2,1));RF.to=ymd(t)}
+ else if(k==='ty'){RF.from=ymd(new Date(y,0,1));RF.to=ymd(t)}}
+function periodText(){return RF.from||RF.to?(RF.from?fdate(RF.from):'Start')+' – '+(RF.to?fdate(RF.to):'Today'):'All entries'}
+function partyReport(p){const es=S.entries.filter(e=>e.pid===p.id).sort(sortE);let bal=p.opening||0,opening=p.opening||0;const rows=[];
+ for(const e of es){bal=Math.round((bal+(e.type==='gave'?e.amount:-e.amount))*100)/100;
+  if(RF.from&&e.date<RF.from){opening=bal;continue}if(RF.to&&e.date>RF.to)continue;rows.push({e,bal})}
+ const closing=rows.length?rows[rows.length-1].bal:opening;const q=RF.q.toLowerCase().trim();
+ const shown=rows.filter(r=>(RF.f==='all'||r.e.type===RF.f)&&(!q||(r.e.note||'').toLowerCase().includes(q)||String(r.e.amount).startsWith(q)));
+ const tg=shown.reduce((s,r)=>s+(r.e.type==='gave'?r.e.amount:0),0),tt=shown.reduce((s,r)=>s+(r.e.type==='got'?r.e.amount:0),0);
+ return{p,rows:shown,opening,closing,tg,tt}}
+const balTxt=v=>v>0?inr(v)+' Dr':v<0?inr(v)+' Cr':'₹0';
+function filterBar(withSearch){return`<div class="rbar"><div class="rdates"><label>Start date<input type="date" id="rf" value="${RF.from}"></label><label>End date<input type="date" id="rt" value="${RF.to}"></label></div>
+ <div class="rquick">${[['all','All'],['tm','This month'],['lm','Last month'],['3m','3 months'],['ty','This year']].map(([k,l])=>`<button class="chip" data-q="${k}">${l}</button>`).join('')}</div>
+ ${withSearch?`<div class="search" style="padding:6px 0 0"><input id="rq" placeholder="Search entries…" value="${esc(RF.q)}"><select id="rs">${[['all','ALL'],['gave','You gave'],['got','You got']].map(([v,l])=>`<option value="${v}"${RF.f===v?' selected':''}>${l}</option>`).join('')}</select></div>`:''}</div>`}
+function bindFilters(rerun){const f=$('#rf'),t=$('#rt');f.onchange=()=>{RF.from=f.value;rerun()};t.onchange=()=>{RF.to=t.value;rerun()};
+ document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{quick(b.dataset.q);rerun()});
+ const q=$('#rq');if(q)q.oninput=()=>{RF.q=q.value;const pos=q.selectionStart;rerun();const n=$('#rq');n.focus();n.setSelectionRange(pos,pos)};
+ const sel=$('#rs');if(sel)sel.onchange=()=>{RF.f=sel.value;rerun()}}
+function renderReport(){const p=party(view.id),R0=partyReport(p);const v=R0.closing;
+ $('#app').innerHTML=`<header><button class="ib" id="bk">←</button><h1>Report of ${esc(p.name)}<br><span class="sub">${periodText()}</span></h1></header><main style="padding-bottom:90px">
+  ${filterBar(true)}
+  <div class="pbal" style="flex-direction:column;align-items:stretch;gap:6px">
+   ${RF.from?`<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted)"><span>Opening balance (${fdate(RF.from)})</span><b>${balTxt(R0.opening)}</b></div>`:''}
+   <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">Net Balance</b><b class="${v>0?'get':v<0?'give':''}" style="font-size:22px">${inr(v)}</b></div>
+   <div style="font-size:12px;color:var(--muted);text-align:right;margin-top:-4px">${v>0?"You'll get":v<0?"You'll give":'Settled'}</div>
+   <div style="display:grid;grid-template-columns:1fr auto auto;gap:14px;border-top:1px solid var(--line);padding-top:8px;font-size:12px;color:var(--muted)">
+    <div>TOTAL<br><b style="color:#111;font-size:15px">${R0.rows.length} Entries</b></div><div style="text-align:right">YOU GAVE<br><b class="give" style="font-size:15px">${inr(R0.tg)}</b></div><div style="text-align:right">YOU GOT<br><b class="get" style="font-size:15px">${inr(R0.tt)}</b></div></div></div>
+  ${R0.rows.slice().reverse().slice(0,500).map(({e,bal})=>`<div class="en"><div class="d"><small>${fdate(e.date)} · Bal ${balTxt(bal)}</small><div>${esc(e.note)||'—'}</div></div>
+   <div class="g">${e.type==='gave'?inr(e.amount):''}</div><div class="t">${e.type==='got'?inr(e.amount):''}</div></div>`).join('')||'<div class="empty">No entries in this period</div>'}
+  ${R0.rows.length>500?`<div class="empty">Showing latest 500 here · the PDF has all ${R0.rows.length}</div>`:''}
+  </main>
+  <div class="qbar"><div class="qin"><div class="qbtns" style="margin:0"><button id="pdl" style="background:#fff;color:var(--ink);border:2px solid var(--ink)">⬇ Download PDF</button><button id="psh" style="background:var(--ink)">↗ Share PDF</button></div></div></div>`;
+ $('#bk').onclick=()=>history.back();bindFilters(renderReport);
+ $('#pdl').onclick=()=>makePdf('party',p,'download');$('#psh').onclick=()=>makePdf('party',p,'share')}
+function allReport(){const out=[];let get=0,give=0;
+ for(const p of S.parties){const r=partyReport(p);if(!r.rows.length&&!r.closing&&(RF.from||RF.to))continue;out.push(r);if(r.closing>0)get+=r.closing;else give-=r.closing}
+ out.sort((a,b)=>a.p.name.localeCompare(b.p.name));return{list:out,get,give,tg:out.reduce((s,r)=>s+r.tg,0),tt:out.reduce((s,r)=>s+r.tt,0)}}
+function renderAllReport(){const saveQ=RF.q,saveF=RF.f;RF.q='';RF.f='all';const A=allReport();RF.q=saveQ;RF.f=saveF;
+ $('#app').innerHTML=`<header><button class="ib" id="bk">←</button><h1>All Parties Report<br><span class="sub">${periodText()}</span></h1></header><main style="padding-bottom:90px">
+  ${filterBar(false)}
+  <div class="sum" style="padding-top:4px"><div><small>You'll get</small><b class="get">${inr(A.get)}</b></div><div><small>You'll give</small><b class="give">${inr(A.give)}</b></div></div>
+  <div style="padding:0 14px 6px;font-size:12px;color:var(--muted)">${A.list.length} parties · in this period: gave <b class="give">${inr(A.tg)}</b> · got <b class="get">${inr(A.tt)}</b></div>
+  <div class="list">${A.list.map(r=>{const v=r.closing;return`<div class="row" data-id="${r.p.id}"><div class="nm"><b>${esc(r.p.name)}</b><small>${r.rows.length} entries · gave ${inr(r.tg)} · got ${inr(r.tt)}</small></div>
+   <div class="amt ${v>0?'get':v<0?'give':''}">${v?inr(v):'₹0'}<small>${v>0?"You'll get":v<0?"You'll give":'Settled'}</small></div></div>`}).join('')||'<div class="empty">No parties</div>'}</div>
+  </main>
+  <div class="qbar"><div class="qin"><div class="qbtns" style="margin:0"><button id="pdl" style="background:#fff;color:var(--ink);border:2px solid var(--ink)">⬇ Download PDF</button><button id="psh" style="background:var(--ink)">↗ Share PDF</button></div></div></div>`;
+ $('#bk').onclick=()=>history.back();bindFilters(renderAllReport);
+ document.querySelectorAll('.row').forEach(r=>r.onclick=()=>go({name:'report',id:r.dataset.id}));
+ $('#pdl').onclick=()=>makePdf('all',null,'download');$('#psh').onclick=()=>makePdf('all',null,'share')}
+let pdfLib=null;
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('load '+src));document.head.appendChild(s)})}
+async function getPdf(){if(!pdfLib)pdfLib=loadScript('lib/jspdf.umd.min.js').then(()=>loadScript('lib/jspdf.plugin.autotable.min.js'));await pdfLib;return window.jspdf.jsPDF}
+const rs=n=>{n=Math.round(Math.abs(n)*100)/100;const[i,f]=n.toFixed(2).split('.');let x=i.slice(-3),r=i.slice(0,-3);if(r)x=r.replace(/\B(?=(\d{2})+(?!\d))/g,',')+','+x;return x+(f!=='00'?'.'+f:'')};
+const rsb=v=>v>0?'Rs '+rs(v)+' Dr':v<0?'Rs '+rs(v)+' Cr':'Rs 0';
+async function makePdf(kind,p,action){toast('Making PDF…');let jsPDF;try{jsPDF=await getPdf()}catch(e){return toast('Could not load the PDF maker – open the app once with internet')}
+ const doc=new jsPDF({unit:'pt',format:'a4'});const W=doc.internal.pageSize.getWidth(),ink=[28,43,58],red=[192,57,43],green=[19,128,74];
+ doc.setFillColor(...ink);doc.rect(0,0,W,64,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(17);doc.text('HUZEFA KHATABOOK',36,30);
+ doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(kind==='party'?'Statement of account':'All parties report',36,48);
+ doc.text('Generated '+fdate(today()),W-36,48,{align:'right'});
+ doc.setTextColor(17);let y=92;doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(kind==='party'?p.name:'All Parties',36,y);
+ doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(90);y+=16;doc.text((kind==='party'&&p.phone?'Phone: '+p.phone+'   ·   ':'')+'Period: '+periodText()+(kind==='party'&&(RF.q||RF.f!=='all')?'   ·   Filter: '+(RF.f==='all'?'':RF.f==='gave'?'You gave ':'You got ')+(RF.q?'"'+RF.q+'"':''):''),36,y);
+ const box=(x,w,label,val,colr)=>{doc.setDrawColor(225);doc.setFillColor(247,248,250);doc.roundedRect(x,y+12,w,46,6,6,'FD');doc.setFontSize(8.5);doc.setTextColor(110);doc.text(label,x+10,y+28);doc.setFontSize(12.5);doc.setFont('helvetica','bold');doc.setTextColor(...(colr||[17,17,17]));doc.text(val,x+10,y+48);doc.setFont('helvetica','normal')};
+ const name=(kind==='party'?p.name:'All Parties').replace(/[^\w ()-]+/g,'').trim()+' - Report - '+today()+'.pdf';
+ if(kind==='party'){const R0=partyReport(p),bw=(W-72-30)/4;
+  box(36,bw,'Opening Balance',rsb(R0.opening));box(36+(bw+10),bw,'Total You Gave (-)','Rs '+rs(R0.tg),red);box(36+2*(bw+10),bw,'Total You Got (+)','Rs '+rs(R0.tt),green);
+  box(36+3*(bw+10),bw,R0.closing>0?"Net Balance (You'll get)":R0.closing<0?"Net Balance (You'll give)":'Net Balance',rsb(R0.closing),R0.closing>0?green:R0.closing<0?red:null);
+  doc.autoTable({startY:y+72,head:[['Date','Details','You Gave (-)','You Got (+)','Balance']],
+   body:R0.rows.map(({e,bal})=>[fdate(e.date),e.note||'',e.type==='gave'?rs(e.amount):'',e.type==='got'?rs(e.amount):'',rsb(bal)]),
+   foot:[['Total',R0.rows.length+' entries',rs(R0.tg),rs(R0.tt),rsb(R0.closing)]],
+   styles:{fontSize:9,cellPadding:5,overflow:'linebreak'},headStyles:{fillColor:ink,halign:'left'},footStyles:{fillColor:[234,237,241],textColor:17,fontStyle:'bold'},
+   columnStyles:{0:{cellWidth:72},2:{halign:'right',textColor:red,cellWidth:72},3:{halign:'right',textColor:green,cellWidth:72},4:{halign:'right',cellWidth:92}},
+   alternateRowStyles:{fillColor:[250,250,251]},margin:{left:36,right:36,bottom:40},showFoot:'lastPage'})}
+ else{const saveQ=RF.q,saveF=RF.f;RF.q='';RF.f='all';const A=allReport();RF.q=saveQ;RF.f=saveF;const bw=(W-72-30)/4;
+  box(36,bw,'Parties',String(A.list.length));box(36+(bw+10),bw,'Gave in period','Rs '+rs(A.tg),red);box(36+2*(bw+10),bw,'Got in period','Rs '+rs(A.tt),green);box(36+3*(bw+10),bw,"Total you'll get",'Rs '+rs(A.get),green);
+  doc.autoTable({startY:y+72,head:[['Party','Entries','You Gave (-)','You Got (+)','Balance','']],
+   body:A.list.map(r=>[r.p.name,String(r.rows.length),rs(r.tg),rs(r.tt),r.closing?'Rs '+rs(r.closing):'Rs 0',r.closing>0?"You'll get":r.closing<0?"You'll give":'Settled']),
+   foot:[['Total',String(A.list.reduce((s,r)=>s+r.rows.length,0)),rs(A.tg),rs(A.tt),'','']],
+   styles:{fontSize:9,cellPadding:5},headStyles:{fillColor:ink},footStyles:{fillColor:[234,237,241],textColor:17,fontStyle:'bold',fontSize:8},
+   columnStyles:{1:{halign:'right',cellWidth:50},2:{halign:'right',textColor:red},3:{halign:'right',textColor:green},4:{halign:'right'},5:{cellWidth:70}},
+   alternateRowStyles:{fillColor:[250,250,251]},margin:{left:36,right:36,bottom:40},showFoot:'lastPage'})}
+ const n=doc.internal.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(140);doc.text('HUZEFA KHATABOOK',36,doc.internal.pageSize.getHeight()-18);doc.text('Page '+i+' of '+n,W-36,doc.internal.pageSize.getHeight()-18,{align:'right'})}
+ const blob=doc.output('blob');const file=new File([blob],name,{type:'application/pdf'});
+ if(action==='share'){if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name})}catch(e){if(e.name!=='AbortError')dl(file,name)}}else{dl(file,name);toast('Sharing not supported here – PDF downloaded')}}
+ else{dl(file,name);toast('PDF downloaded: '+name)}}
 
 // ---------- Recycle Bin ----------
 let BIN=null; // {items, err}
