@@ -11,7 +11,7 @@
 :root{--ink:#1c2b3a;--bg:#f4f5f7;--card:#fff;--line:#e5e7eb;--muted:#6b7280;--red:#c0392b;--redbg:#fdecea;--green:#13804a;--greenbg:#e7f6ee;--gold:#b8892d}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:#111827;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-button,input,select,textarea{font:inherit}
+button,input,select,textarea{font:inherit;touch-action:manipulation}
 header{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:12px 14px calc(12px);display:flex;align-items:center;gap:10px}
 header h1{font-size:17px;letter-spacing:.06em;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header .sub{font-size:12px;opacity:.7;font-weight:400;letter-spacing:0}
@@ -155,7 +155,10 @@ const DB='huzefa-khatabook',ST='kv';
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(ST);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function load(){const db=await idb();return new Promise(res=>{const q=db.transaction(ST).objectStore(ST).get('data');q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}
 let saveT=null;
-function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{const db=await idb();db.transaction(ST,'readwrite').objectStore(ST).put(S,'data')},150)}
+let DATAV=0;
+async function flushSave(){clearTimeout(saveT);saveT=null;const db=await idb();db.transaction(ST,'readwrite').objectStore(ST).put(S,'data')}
+function save(){DATAV++;clearTimeout(saveT);saveT=setTimeout(()=>{(window.requestIdleCallback||setTimeout)(flushSave,{timeout:1500})},600)}
+addEventListener('pagehide',()=>{if(saveT)flushSave()});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&saveT)flushSave()});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
 
 // ---------- state ----------
@@ -173,7 +176,9 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function toast(msg,undo){const t=$('#toast');t.innerHTML=esc(msg)+(undo?' <button id="undo">UNDO</button>':'');t.classList.add('on');if(undo)$('#undo').onclick=()=>{undo();t.classList.remove('on')};clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),undo?5000:2200)}
 
 // balance: + = you'll get (Dr), - = you'll give (Cr)
-function balances(){const b={},last={},cnt={};for(const p of S.parties){b[p.id]=p.opening||0;last[p.id]=p.created||'';cnt[p.id]=0}
+let BALC=null;
+function balances(){const key=DATAV+':'+S.entries.length+':'+S.parties.length;if(BALC&&BALC.key===key)return BALC.v;const v=balancesRaw();BALC={key,v};return v}
+function balancesRaw(){const b={},last={},cnt={};for(const p of S.parties){b[p.id]=p.opening||0;last[p.id]=p.created||'';cnt[p.id]=0}
   for(const e of S.entries){if(!(e.pid in b))continue;b[e.pid]+=e.type==='gave'?e.amount:-e.amount;cnt[e.pid]++;if(e.date>last[e.pid])last[e.pid]=e.date}
   for(const k in b)b[k]=Math.round(b[k]*100)/100;return{b,last,cnt}}
 const party=id=>S.parties.find(p=>p.id===id);
@@ -206,9 +211,7 @@ function renderWelcome(){$('#app').innerHTML=`<header><h1>HUZEFA KHATABOOK</h1><
  $('#imp').onclick=()=>pickFile();$('#fresh').onclick=()=>{S.started=1;save();render()}}
 
 function renderHome(){const{b,last,cnt}=balances();let get=0,give=0;for(const k in b){if(b[k]>0)get+=b[k];else give-=b[k]}
- const q=homeQ.toLowerCase();let ps=S.parties.filter(p=>!q||p.name.toLowerCase().includes(q)||(p.phone||'').includes(q));
- const srt={recent:(x,y)=>last[y.id].localeCompare(last[x.id]),name:(x,y)=>x.name.localeCompare(y.name),high:(x,y)=>Math.abs(b[y.id])-Math.abs(b[x.id]),get:(x,y)=>b[y.id]-b[x.id],give:(x,y)=>b[x.id]-b[y.id]};
- ps.sort(srt[homeSort]);
+ const ps=homeParties();
  const sel=homeSort;
  $('#app').innerHTML=`<header><h1 style="min-width:84px;line-height:1.15;font-size:14px">HUZEFA<br>KHATABOOK</h1>
   ${syncBadge()}<button class="ib" id="db" title="Dashboard">📊</button><button class="ib" id="rp" title="Report of all parties">📄</button><button class="ib" id="gs" title="Search all entries">🔍</button><button class="ib" id="st" title="Settings">⚙</button></header><main>
@@ -216,13 +219,22 @@ function renderHome(){const{b,last,cnt}=balances();let get=0,give=0;for(const k 
   ${backupNag()}
   <div class="search"><input id="q" placeholder="Search party…" value="${esc(homeQ)}"><select id="so">
    ${[['recent','Recent'],['name','A–Z'],['high','Highest'],['get','You get'],['give','You give']].map(([v,l])=>`<option value="${v}"${v===sel?' selected':''}>${l}</option>`).join('')}</select></div>
-  <div class="list">${ps.map(p=>{const v=b[p.id];return`<div class="row" data-id="${p.id}"><div class="av">${esc(p.name.trim()[0]||'?').toUpperCase()}</div>
-   <div class="nm"><b>${esc(p.name)}</b><small>${last[p.id]?fdate(last[p.id]):''} · ${cnt[p.id]} entries</small></div>
-   <div class="amt ${v>0?'get':v<0?'give':''}">${v?inr(v):'₹0'}<small>${v>0?"You'll get":v<0?"You'll give":'Settled'}</small></div></div>`}).join('')||'<div class="empty">No party found</div>'}</div>
+  <div class="list">${homeList(ps,b,last,cnt)}</div>
   </main><button class="fab" id="add">+ Add Party</button>`;
- const qi=$('#q');qi.oninput=()=>{homeQ=qi.value;const p=qi.selectionStart;renderHome();const n=$('#q');n.focus();n.setSelectionRange(p,p)};
- $('#so').onchange=e=>{homeSort=e.target.value;renderHome()};
- document.querySelectorAll('.row').forEach(r=>r.onclick=()=>openParty(r.dataset.id));
+ bindHome();
+}
+function homeParties(){const{b,last}=balances();const q=homeQ.toLowerCase();let ps=S.parties.filter(p=>!q||p.name.toLowerCase().includes(q)||(p.phone||'').includes(q));
+ const srt={recent:(x,y)=>last[y.id].localeCompare(last[x.id]),name:(x,y)=>x.name.localeCompare(y.name),high:(x,y)=>Math.abs(b[y.id])-Math.abs(b[x.id]),get:(x,y)=>b[y.id]-b[x.id],give:(x,y)=>b[x.id]-b[y.id]};
+ return ps.sort(srt[homeSort])}
+function homeList(ps,b,last,cnt){return ps.map(p=>{const v=b[p.id];return`<div class="row" data-id="${p.id}"><div class="av">${esc(p.name.trim()[0]||'?').toUpperCase()}</div>
+   <div class="nm"><b>${esc(p.name)}</b><small>${last[p.id]?fdate(last[p.id]):''} · ${cnt[p.id]} entries</small></div>
+   <div class="amt ${v>0?'get':v<0?'give':''}">${v?inr(v):'₹0'}<small>${v>0?"You'll get":v<0?"You'll give":'Settled'}</small></div></div>`}).join('')||'<div class="empty">No party found</div>'}
+let homeT=null;
+function bindHome(){
+ // typing only refreshes the list below (the search box is never redrawn, so the keyboard stays smooth)
+ const qi=$('#q');qi.oninput=()=>{homeQ=qi.value;clearTimeout(homeT);homeT=setTimeout(()=>{const{b,last,cnt}=balances();const L=document.querySelector('.list');if(!L)return;L.innerHTML=homeList(homeParties(),b,last,cnt)},90)};
+ $('#so').onchange=e=>{homeSort=e.target.value;const{b,last,cnt}=balances();document.querySelector('.list').innerHTML=homeList(homeParties(),b,last,cnt)};
+ document.querySelector('.list').onclick=e=>{const r=e.target.closest('.row');if(r)openParty(r.dataset.id)};
  $('#add').onclick=()=>partyForm();$('#st').onclick=()=>go({name:'settings'});$('#rp').onclick=()=>go({name:'allreport'});$('#db').onclick=()=>go({name:'dash'});$('#gs').onclick=()=>go({name:'search',q:''});
  const bn=$('#bkn');if(bn)bn.onclick=backup}
 
@@ -282,7 +294,7 @@ function addForm(p,type){const gv=type==='gave',col=gv?'var(--red)':'var(--green
    else if(k==='.'){const seg=ex.split(/[÷×−+]/).pop();if(seg.includes('.'))return;ex+=seg?'.':'0.'}
    else{const seg=ex.split(/[÷×−+]/).pop();if(seg.replace('.','').length>=9)return;if(seg==='0'&&k!=='.')ex=ex.slice(0,-1);ex+=k}
    show()};
-  kp.querySelectorAll('button').forEach(b=>b.onclick=()=>key(b.dataset.k));
+  kp.querySelectorAll('button').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();key(b.dataset.k)}));
   m.querySelector('#aa').onclick=()=>{an.blur();kp.classList.remove('hide')};
   an.onfocus=()=>kp.classList.add('hide');
   an.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();m.querySelector('#as').click()}};
@@ -311,7 +323,7 @@ function renderSearch(){const q=(view.q||'').toLowerCase().trim();let hits=[];
    <div class="g">${e.type==='gave'?inr(e.amount):''}</div><div class="t">${e.type==='got'?inr(e.amount):''}</div></div>`).join('')}
   ${q.length<2?'<div class="empty">Type at least 2 letters</div>':''}</main>`;
  $('#bk').onclick=()=>history.back();
- const qi=$('#q');qi.focus();qi.oninput=()=>{view.q=qi.value;const p=qi.selectionStart;history.replaceState(view,'');renderSearch();const n=$('#q');n.setSelectionRange(p,p)};
+ const qi=$('#q');qi.focus();qi.oninput=()=>{view.q=qi.value;clearTimeout(renderSearch.t);renderSearch.t=setTimeout(()=>{const a=document.activeElement===$('#q');const p=$('#q').selectionStart;history.replaceState(view,'');renderSearch();const n=$('#q');if(a){n.focus();n.setSelectionRange(p,p)}},200)};
  document.querySelectorAll('.en').forEach(r=>r.onclick=()=>{showN=1e9;go({name:'party',id:r.dataset.p,hl:r.dataset.id});setTimeout(()=>{const el=document.querySelector('.en.hl');if(el)el.scrollIntoView({block:'center'})},50)})}
 
 function renderSettings(){const n=S.entries.length;
@@ -396,7 +408,7 @@ function filterBar(withSearch){return`<div class="rbar"><div class="rdates"><lab
  ${withSearch?`<div class="search" style="padding:6px 0 0"><input id="rq" placeholder="Search entries…" value="${esc(RF.q)}"><select id="rs">${[['all','ALL'],['gave','You gave'],['got','You got']].map(([v,l])=>`<option value="${v}"${RF.f===v?' selected':''}>${l}</option>`).join('')}</select></div>`:''}</div>`}
 function bindFilters(rerun){const f=$('#rf'),t=$('#rt');f.onchange=()=>{RF.from=f.value;rerun()};t.onchange=()=>{RF.to=t.value;rerun()};
  document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{quick(b.dataset.q);rerun()});
- const q=$('#rq');if(q)q.oninput=()=>{RF.q=q.value;const pos=q.selectionStart;rerun();const n=$('#rq');n.focus();n.setSelectionRange(pos,pos)};
+ const q=$('#rq');if(q)q.oninput=()=>{RF.q=q.value;clearTimeout(bindFilters.t);bindFilters.t=setTimeout(()=>{const a=document.activeElement===$('#rq');const pos=$('#rq').selectionStart;rerun();if(a){const n=$('#rq');n.focus();n.setSelectionRange(pos,pos)}},250)};
  const sel=$('#rs');if(sel)sel.onchange=()=>{RF.f=sel.value;rerun()}}
 function renderReport(){const p=party(view.id),R0=partyReport(p);const v=R0.closing;
  $('#app').innerHTML=`<header><button class="ib" id="bk">←</button><h1>Report of ${esc(p.name)}<br><span class="sub">${periodText()}</span></h1></header><main style="padding-bottom:90px">
@@ -762,7 +774,7 @@ function bindSheet(){const c=id=>$(id);
  if(c('#g4'))c('#g4').onclick=()=>confirmBox('Disconnect this phone from the Google Sheet? (Data stays on the phone and in the sheet.)','Disconnect',()=>{CFG=null;localStorage.removeItem('hk-cfg');S.queue=[];save();setSync('off','Not connected');render()})}
 
 // ---------- auto update: load the newest version by itself ----------
-const APP_V='16';
+const APP_V='17';
 async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});const j=await r.json();
  if(j.v&&j.v!==APP_V){if(document.querySelector('.mask')){setTimeout(checkUpdate,15000);return}save();setTimeout(()=>location.reload(),300)}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
@@ -779,7 +791,7 @@ function clearable(){document.querySelectorAll('#q,#rq').forEach(inp=>{if(inp.ne
 function noHistory(){document.querySelectorAll('input:not([data-nh]),textarea:not([data-nh])').forEach(i=>{i.dataset.nh=1;if(i.type==='date'||i.type==='file'||i.type==='checkbox')return;
  i.setAttribute('autocomplete','off');i.setAttribute('autocorrect','off');i.setAttribute('autocapitalize','off');i.setAttribute('spellcheck','false');
  i.setAttribute('name','x'+Math.random().toString(36).slice(2));if(i.type==='text'&&(i.id==='q'||i.id==='rq'))i.setAttribute('enterkeyhint','search')})}
-new MutationObserver(()=>{clearable();noHistory()}).observe(document.body,{childList:true,subtree:true});
+let moF=0;new MutationObserver(()=>{if(moF)return;moF=requestAnimationFrame(()=>{moF=0;clearable();noHistory()})}).observe(document.body,{childList:true,subtree:true});
 // ---------- boot ----------
 (async()=>{S=await load()||{parties:[],entries:[]};S.queue=S.queue||[];history.replaceState(view,'');render();if(CFG)sync(true);if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js')})();
 </script>
