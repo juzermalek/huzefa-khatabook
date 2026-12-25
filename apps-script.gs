@@ -16,6 +16,7 @@
 // You may edit Details / amounts / dates in the Entries tab, or add new rows (fill Date, Party,
 // Details and You Gave or You Got; leave the ID columns empty). The app picks them up.
 // Do not change the ID columns of existing rows. The "_log" tab is used for fast sync; leave it.
+// "Recycle Bin" keeps every deleted entry/party and the old version of every edited entry (restore from the app).
 
 const KEY = 'CHANGE-ME';
 
@@ -44,6 +45,9 @@ function sheet_(name, head) {
 function E_() { return sheet_('Entries', E_HEAD); }
 function P_() { return sheet_('Parties', P_HEAD); }
 function L_() { return sheet_('_log', ['rev', 'change']); }
+const B_HEAD = ['Deleted At', 'What', 'Date', 'Party', 'Details', 'You Gave (−)', 'You Got (+)', 'Party ID', 'Entry ID', 'Order', 'Phone', 'Opening', 'Bin ID'];
+const NB = B_HEAD.length;
+function B_() { return sheet_('Recycle Bin', B_HEAD); }
 
 function setup() {
   const e = E_(), p = P_(); sheet_('Summary', null); L_();
@@ -180,7 +184,11 @@ function sortE_(a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.t
 function apply_(ops) {
   const parties = readParties_(); const pById = {}; parties.forEach(function (p) { pById[p.id] = p; });
   const E = E_(), P = P_();
-  let appendE = [], partiesDirty = false, idRow = null, appendIds = {};
+  let appendE = [], partiesDirty = false, idRow = null, appendIds = {}, bin = [];
+  const now = new Date();
+  const binRow = function (what, r, p) { // r = Entries row values (or null for a party)
+    if (r) return [now, what, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], '', '', uid_()];
+    return [now, what, '', p.name, '', '', '', p.id, '', '', p.phone || '', p.opening || 0, uid_()]; };
   const ids = function () { // entry id -> sheet row, read once per batch
     if (idRow) return idRow; idRow = {}; const n = E.getLastRow();
     if (n > 1) E.getRange(2, 7, n - 1, 1).getValues().forEach(function (r, i) { if (r[0] !== '') idRow[String(r[0])] = i + 2; });
@@ -218,29 +226,53 @@ function apply_(ops) {
       }
     } else if (o.op === 'delParty') {
       flush();
+      const dp = pById[o.id] || { id: o.id, name: '?', phone: '', opening: 0 };
       const i = parties.findIndex(function (p) { return p.id === o.id; }); if (i >= 0) parties.splice(i, 1); delete pById[o.id];
+      bin.push(binRow('Party deleted', null, dp));
       idRow = null; const n = E.getLastRow();
       if (n > 1) { const v = E.getRange(2, 1, n - 1, NE).getValues();
+        v.forEach(function (r) { if (String(r[5]) === o.id) bin.push(binRow('Deleted with party', r)); });
         const keep = v.filter(function (r) { return String(r[5]) !== o.id; });
         if (keep.length !== v.length) { E.getRange(2, 1, n - 1, NE).clearContent(); if (keep.length) E.getRange(2, 1, keep.length, NE).setValues(keep); } }
       partiesDirty = true;
     } else if (o.op === 'entry') {
       const e = o.e, pn = (pById[e.pid] || {}).name || '';
       const row = ids()[String(e.id)];
-      if (row) E.getRange(row, 1, 1, NE).setValues([eRow_(e, pn)]);
+      if (row) {
+        const rg = E.getRange(row, 1, 1, NE), old = rg.getValues()[0], nw = eRow_(e, pn);
+        const same = iso_(old[0]) === e.date && String(old[2]) === String(nw[2]) && num_(old[3]) === num_(nw[3]) && num_(old[4]) === num_(nw[4]) && String(old[5]) === String(nw[5]);
+        if (!same) bin.push(binRow('Edited (old version)', old));
+        rg.setValues([nw]);
+      }
       else if (appendIds[e.id] !== undefined) appendE[appendIds[e.id]] = eRow_(e, pn);
       else { appendIds[e.id] = appendE.length; appendE.push(eRow_(e, pn)); }
     } else if (o.op === 'delEntry') {
-      flush(); const row = ids()[String(o.id)]; if (row) { E.deleteRow(row); idRow = null; }
+      flush(); const row = ids()[String(o.id)];
+      if (row) { bin.push(binRow('Deleted', E.getRange(row, 1, 1, NE).getValues()[0])); E.deleteRow(row); idRow = null; }
+    } else if (o.op === 'unbin') { // restore done / delete forever: remove these rows from the Recycle Bin
+      const B = B_(), n = B.getLastRow(), del = {}; (o.ids || []).forEach(function (x) { del[x] = 1; });
+      if (n > 1) { const v = B.getRange(2, 1, n - 1, NB).getValues(), keep = v.filter(function (r) { return !del[String(r[12])]; });
+        if (keep.length !== v.length) { B.getRange(2, 1, n - 1, NB).clearContent(); if (keep.length) B.getRange(2, 1, keep.length, NB).setValues(keep); } }
     }
   });
   flush();
+  if (bin.length) { const B = B_(); B.getRange(B.getLastRow() + 1, 1, bin.length, NB).setValues(bin); B.getRange('A:A').setNumberFormat('dd-mmm-yyyy hh:mm'); B.getRange('C:C').setNumberFormat('dd-mmm-yyyy'); }
   if (partiesDirty) writeParties_(parties);
+}
+function readBin_() {
+  const B = B_(), n = B.getLastRow(); if (n < 2) return [];
+  return B.getRange(2, 1, n - 1, NB).getValues().filter(function (r) { return r[12] !== ''; }).map(function (r) {
+    const gave = num_(r[5]), got = num_(r[6]);
+    return { bid: String(r[12]), at: r[0] instanceof Date ? r[0].getTime() : 0, what: String(r[1]), party: String(r[3]), pid: String(r[7]),
+      phone: String(r[10] || ''), opening: num_(r[11]),
+      e: r[8] ? { id: String(r[8]), pid: String(r[7]), date: iso_(r[2]), type: gave ? 'gave' : 'got', amount: gave || got, note: String(r[4] || ''), ts: Number(r[9]) || 0 } : null };
+  }).reverse();
 }
 
 function doGet(e) {
   const q = e.parameter || {};
   if (q.k !== KEY) return out_({ error: 'Wrong key' });
+  if (q.bin) return out_({ ok: true, bin: readBin_() });
   const cur = rev_(), since = q.rev === undefined || q.rev === '' ? -1 : Number(q.rev);
   if (since === cur && since > 0) return out_({ ok: true, rev: cur, same: true });
   if (since > 0) { const ops = changesSince_(since); if (ops) return out_({ ok: true, rev: cur, ops: ops }); }

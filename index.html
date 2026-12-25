@@ -159,6 +159,7 @@ function render(){if(!S.parties.length&&!S.entries.length&&!S.started&&!CFG)retu
   if(view.name==='party'&&party(view.id))return renderParty();
   if(view.name==='settings')return renderSettings();
   if(view.name==='search')return renderSearch();
+  if(view.name==='bin')return renderBin();
   view={name:'home'};renderHome()}
 
 function renderWelcome(){$('#app').innerHTML=`<header><h1>HUZEFA KHATABOOK</h1></header><main><div class="welcome">
@@ -192,8 +193,8 @@ function backupNag(){const lb=S.lastBackup;const days=lb?(Date.now()-lb)/864e5:9
  return`<div class="card" style="margin-top:0;display:flex;align-items:center;gap:10px;padding:10px 12px"><div style="flex:1;font-size:13px">⚠️ ${lb?'Last backup '+Math.floor(days)+' days ago':'No backup yet'}. Data lives only on this phone.</div><button class="pri" id="bkn" style="margin:0">Backup</button></div>`}
 
 function openParty(id){showN=200;QD={a:'',n:'',t:''};go({name:'party',id})}
-function go(v){view=v;history.pushState(v,'');render();scrollTo(0,0)}
-window.onpopstate=e=>{view=e.state||{name:'home'};render()};
+function go(v){view=v;history.pushState(v,'');if(v.name==='bin')return loadBin();render();scrollTo(0,0)}
+window.onpopstate=e=>{view=e.state||{name:'home'};if(view.name==='bin')return loadBin();render()};
 
 function renderParty(){const p=party(view.id);const pend=new Set((S.queue||[]).filter(o=>o.op==='entry').map(o=>o.e.id));const es=S.entries.filter(e=>e.pid===p.id).sort(sortE);
  let bal=p.opening||0;const rows=es.map(e=>{bal+=e.type==='gave'?e.amount:-e.amount;bal=Math.round(bal*100)/100;return{e,bal}});
@@ -268,9 +269,10 @@ function renderSettings(){const n=S.entries.length;
   <div class="card"><h3>Backup</h3><p>Your data is stored only on this phone (in this browser). Save a backup file regularly and keep it safe (WhatsApp it to yourself or Google Drive).<br>${S.lastBackup?'Last backup: '+new Date(S.lastBackup).toLocaleString():'No backup yet.'}</p>
    <button class="pri" id="b1">Save backup file</button><button id="b2">Restore from file</button></div>
   <div class="card"><h3>Data</h3><p>${S.parties.length} parties · ${n.toLocaleString('en-IN')} entries</p><button id="b4">Export all as Excel (CSV)</button></div>
+  <div class="card"><h3>🗑 Recycle Bin</h3><p>Deleted entries and parties, and the old version of edited entries. Restore them if something went wrong.</p><button class="pri" id="rb">Open Recycle Bin</button></div>
   <div class="card"><h3>Danger zone</h3><p>Erase everything on this phone. Save a backup first.</p><button id="b3" style="color:var(--red)">Erase all data</button></div>
   <div class="card"><p>HUZEFA KHATABOOK · works offline. Tip: open in Chrome → ⋮ → “Add to Home screen”.</p></div></main>`;
- $('#bk').onclick=()=>history.back();bindSheet();$('#b1').onclick=backup;$('#b2').onclick=()=>pickFile();
+ $('#bk').onclick=()=>history.back();bindSheet();$('#rb').onclick=()=>go({name:'bin'});$('#b1').onclick=backup;$('#b2').onclick=()=>pickFile();
  $('#b3').onclick=()=>confirmBox('Erase ALL data from this phone? (The Google Sheet is NOT touched; this phone is disconnected from it.)','Erase',()=>{S={parties:[],entries:[],queue:[]};CFG=null;localStorage.removeItem('hk-cfg');save();go({name:'home'})});
  $('#b4').onclick=()=>{const pm={};S.parties.forEach(p=>pm[p.id]=p.name);const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
   const L=['Party,Date,Details,You Gave,You Got'].concat([...S.entries].sort(sortE).map(e=>[q(pm[e.pid]),e.date,q(e.note),e.type==='gave'?e.amount:'',e.type==='got'?e.amount:''].join(',')));
@@ -287,7 +289,7 @@ function partyForm(p){modal(`<h3>${p?'Edit party':'Add party'}</h3><label>Name</
  m.querySelector('#ps').onclick=()=>{const name=m.querySelector('#pn').value.trim(),phone=m.querySelector('#pp').value.trim();if(!name)return m.querySelector('#pn').focus();
   if(p){p.name=name;p.phone=phone;save();op({op:'party',p});close();render()}else{const np={id:uid(),name,phone,opening:0,created:today()};S.parties.push(np);S.started=1;save();op({op:'party',p:np});close();openParty(np.id)}};
  const d=m.querySelector('#pd');if(d)d.onclick=()=>{close();const cnt=S.entries.filter(e=>e.pid===p.id).length;confirmBox(`Delete "${p.name}" and its ${cnt} entries?`,'Delete',()=>{
-  const oldP=[...S.parties],oldE=[...S.entries];S.parties=S.parties.filter(x=>x!==p);S.entries=S.entries.filter(e=>e.pid!==p.id);save();op({op:'delParty',id:p.id});view={name:'home'};history.replaceState(view,'');render();
+  const oldP=[...S.parties],oldE=[...S.entries];S.parties=S.parties.filter(x=>x!==p);if(!CFG){binLocal('Party deleted',null,p);oldE.filter(e=>e.pid===p.id).forEach(e=>binLocal('Deleted with party',e,p))}S.entries=S.entries.filter(e=>e.pid!==p.id);save();op({op:'delParty',id:p.id});view={name:'home'};history.replaceState(view,'');render();
   toast('Party deleted',()=>{S.parties=oldP;S.entries=oldE;save();op({op:'party',p});oldE.filter(e=>e.pid===p.id).forEach(e=>op({op:'entry',e}));render()})})}})}
 
 function entryForm(e){let type=e.type;modal(`<h3>Edit entry</h3><div class="seg"><button class="gv" data-t="gave">YOU GAVE −</button><button class="gt" data-t="got">YOU GOT +</button></div>
@@ -297,9 +299,9 @@ function entryForm(e){let type=e.type;modal(`<h3>Edit entry</h3><div class="seg"
  const seg=()=>m.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.t===type));seg();
  m.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{type=b.dataset.t;seg()});
  m.querySelector('#ec').onclick=close;
- m.querySelector('#es').onclick=()=>{const r=parseLine(m.querySelector('#ea').value);if(!r)return m.querySelector('#ea').focus();
-  Object.assign(e,{type,amount:r.amount,note:m.querySelector('#en').value.trim(),date:m.querySelector('#ed').value||e.date,pid:m.querySelector('#ep').value});save();op({op:'entry',e});close();render()};
- m.querySelector('#edl').onclick=()=>{close();const i=S.entries.indexOf(e);S.entries.splice(i,1);save();op({op:'delEntry',id:e.id});render();toast('Entry deleted',()=>{S.entries.splice(i,0,e);save();op({op:'entry',e});render()})}})}
+ m.querySelector('#es').onclick=()=>{const r=parseLine(m.querySelector('#ea').value);if(!r)return m.querySelector('#ea').focus();const old={...e};
+  Object.assign(e,{type,amount:r.amount,note:m.querySelector('#en').value.trim(),date:m.querySelector('#ed').value||e.date,pid:m.querySelector('#ep').value});if(old.amount!==e.amount||old.type!==e.type||old.note!==e.note||old.date!==e.date||old.pid!==e.pid)binLocal('Edited (old version)',old);save();op({op:'entry',e});close();render()};
+ m.querySelector('#edl').onclick=()=>{close();const i=S.entries.indexOf(e);S.entries.splice(i,1);binLocal('Deleted',e);save();op({op:'delEntry',id:e.id});render();toast('Entry deleted',()=>{S.entries.splice(i,0,e);save();op({op:'entry',e});render()})}})}
 
 // ---------- backup ----------
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
@@ -319,6 +321,49 @@ function pickFile(){const f=$('#file');f.value='';f.onchange=async()=>{const fil
   if((S&&S.entries&&S.entries.length)||CFG)confirmBox(`Replace the current data${CFG?' (and the Google Sheet)':''} with this file (${d.parties.length} parties, ${d.entries.length} entries)?`,'Replace',go2);else go2()}
  catch(e){toast('This is not a HUZEFA KHATABOOK file')}};f.click()}
 
+
+
+// ---------- Recycle Bin ----------
+let BIN=null; // {items, err}
+function binLocal(what,e,p){if(CFG)return;const pp=p||party(e&&e.pid)||{};S.bin=S.bin||[];
+ S.bin.unshift({bid:uid(),at:Date.now(),what,party:pp.name||'?',pid:(e&&e.pid)||pp.id,phone:pp.phone||'',opening:pp.opening||0,e:e?{...e}:null});if(S.bin.length>3000)S.bin.length=3000}
+async function loadBin(){BIN=null;renderBin();
+ if(!CFG){BIN={items:S.bin||[]};return renderBin()}
+ try{const r=await fetch(CFG.url+'?k='+encodeURIComponent(CFG.key)+'&bin=1&t='+Date.now());const j=await r.json();if(j.error)throw new Error(j.error);
+  BIN=j.bin?{items:j.bin}:{items:[],err:'Please update the Apps Script in the Google Sheet (new version) to use the Recycle Bin.'}}
+ catch(e){BIN={items:[],err:'Could not load the Recycle Bin. Check the internet and try again.'}}
+ if(view.name==='bin')renderBin()}
+function binGroups(items){const out=[],used=new Set();
+ items.forEach(it=>{if(it.what==='Party deleted'){const kids=items.filter(x=>x.what==='Deleted with party'&&x.pid===it.pid&&Math.abs(x.at-it.at)<5000);kids.forEach(k=>used.add(k.bid));out.push({...it,kids})}});
+ items.forEach(it=>{if(it.what!=='Party deleted'&&!used.has(it.bid))out.push({...it,kids:[]})});
+ return out.sort((a,b)=>b.at-a.at)}
+function fdt(ms){if(!ms)return'';const d=new Date(ms);return d.getDate()+' '+MN[d.getMonth()]+' '+d.getFullYear()+', '+d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
+function renderBin(){const G=BIN?binGroups(BIN.items):[];
+ $('#app').innerHTML=`<header><button class="ib" id="bk">←</button><h1>🗑 Recycle Bin<br><span class="sub">${BIN?G.length+' item(s)':'Loading…'}</span></h1>${syncBadge()}</header><main>
+  ${!BIN?'<div class="empty">Loading from Google Sheet…</div>':''}
+  ${BIN&&BIN.err?`<div class="card" style="color:var(--red)">${esc(BIN.err)}</div>`:''}
+  ${BIN&&!BIN.err&&!G.length?'<div class="empty">Recycle Bin is empty</div>':''}
+  ${G.map((g,i)=>{const e=g.e;const isP=g.what==='Party deleted';
+   return`<div class="card" style="margin:8px 12px;padding:11px 12px"><div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1;min-width:0">
+    <div style="font-size:11.5px;color:${/Edited/.test(g.what)?'#b45309':'var(--red)'};font-weight:700">${esc(g.what.toUpperCase())} · ${fdt(g.at)}</div>
+    ${isP?`<div style="font-weight:700;margin-top:2px">${esc(g.party)}</div><div style="font-size:12px;color:var(--muted)">${g.kids.length} entries deleted with it</div>`
+     :`<div style="font-size:12px;color:var(--muted);margin-top:2px">${e?fdate(e.date):''} · <span class="srch-hit">${esc(g.party)}</span></div><div>${esc(e&&e.note)||'—'}</div>`}
+    </div>${e?`<div style="text-align:right;font-weight:700" class="${e.type==='gave'?'give':'get'}">${inr(e.amount)}<div style="font-size:11px;font-weight:400;color:var(--muted)">${e.type==='gave'?'You gave':'You got'}</div></div>`:''}</div>
+    <div style="margin-top:8px"><button class="pri" data-r="${i}" style="margin-bottom:0;padding:8px 12px">${/Edited/.test(g.what)?'Put back old':'Restore'}</button><button data-x="${i}" style="margin-bottom:0;padding:8px 12px;color:var(--red)">Delete forever</button></div></div>`}).join('')}
+  ${G.length?'<div style="text-align:center;margin:14px"><button class="chip" id="empty" style="color:var(--red)">Empty Recycle Bin</button></div>':''}
+  </main>`;
+ $('#bk').onclick=()=>history.back();
+ document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>binRestore(G[+b.dataset.r]));
+ document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const g=G[+b.dataset.x];confirmBox('Delete this forever? It cannot be restored.','Delete forever',()=>binRemove([g.bid,...g.kids.map(k=>k.bid)]))});
+ const em=$('#empty');if(em)em.onclick=()=>confirmBox(`Empty the Recycle Bin? ${BIN.items.length} item(s) will be deleted forever.`,'Empty',()=>binRemove(BIN.items.map(x=>x.bid)))}
+function binRemove(bids){const set=new Set(bids);BIN.items=BIN.items.filter(x=>!set.has(x.bid));
+ if(CFG)op({op:'unbin',ids:bids});else{S.bin=(S.bin||[]).filter(x=>!set.has(x.bid));save()}renderBin()}
+function binRestore(g){
+ if(!party(g.pid)){const np={id:g.pid,name:g.party||'Restored party',phone:g.phone||'',opening:g.opening||0,created:today()};S.parties.push(np);op({op:'party',p:np})}
+ const list=[g.e,...g.kids.map(k=>k.e)].filter(Boolean);
+ for(const e of list){const i=S.entries.findIndex(x=>x.id===e.id);if(i>=0)S.entries[i]={...e};else S.entries.push({...e});op({op:'entry',e})}
+ save();binRemove([g.bid,...g.kids.map(k=>k.bid)]);
+ toast(g.what==='Party deleted'?`Restored ${g.party} (${list.length} entries)`:/Edited/.test(g.what)?'Old version put back':'Entry restored')}
 
 // ---------- Google Sheet sync ----------
 let CFG=JSON.parse(localStorage.getItem('hk-cfg')||'null');
