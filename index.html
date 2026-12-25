@@ -17,6 +17,10 @@ header h1{font-size:17px;letter-spacing:.06em;margin:0;flex:1;white-space:nowrap
 header .sub{font-size:12px;opacity:.7;font-weight:400;letter-spacing:0}
 .ib{background:none;border:0;color:inherit;font-size:22px;padding:4px 8px;border-radius:8px;cursor:pointer}
 .ib:active{background:rgba(255,255,255,.12)}
+.syb{flex:none;border:0;border-radius:14px;padding:5px 10px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;gap:4px;align-items:center}
+.syb.ok{background:#16a34a;color:#fff}.syb.wait{background:#f59e0b;color:#1f2937}.syb.busy{background:#3b82f6;color:#fff}
+.syb.err{background:#dc2626;color:#fff}.syb.off{background:rgba(255,255,255,.18);color:#fff}
+.syb i{font-style:normal;display:inline-block;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 main{max-width:720px;margin:0 auto;padding-bottom:120px}
 .sum{display:flex;gap:10px;padding:12px}
 .sum div{flex:1;background:var(--card);border-radius:12px;padding:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
@@ -54,6 +58,7 @@ main{max-width:720px;margin:0 auto;padding-bottom:120px}
 .en .g{color:var(--red)}.en .t{color:var(--green)}
 .en .bl{font-size:11px;color:var(--muted);font-weight:400;display:block}
 .en.hl{background:#fff8e6}
+.pend{color:#b45309;font-weight:700}
 .more{display:block;margin:10px auto;}
 /* quick bar */
 .qbar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));z-index:6;box-shadow:0 -2px 10px rgba(0,0,0,.06)}
@@ -159,7 +164,7 @@ function renderHome(){const{b,last,cnt}=balances();let get=0,give=0;for(const k 
  ps.sort(srt[homeSort]);
  const sel=homeSort;
  $('#app').innerHTML=`<header><h1>HUZEFA KHATABOOK<br><span class="sub">${S.parties.length} parties · ${S.entries.length.toLocaleString("en-IN")} entries</span></h1>
-  <button class="ib sy" id="sy" title="Sync now">${syncIcon()}</button><button class="ib" id="gs" title="Search all entries">🔍</button><button class="ib" id="st" title="Settings">⚙</button></header><main>
+  ${syncBadge()}<button class="ib" id="gs" title="Search all entries">🔍</button><button class="ib" id="st" title="Settings">⚙</button></header><main>
   <div class="sum"><div><small>You'll get</small><b class="get">${inr(get)}</b></div><div><small>You'll give</small><b class="give">${inr(give)}</b></div></div>
   ${backupNag()}
   <div class="search"><input id="q" placeholder="Search party…" value="${esc(homeQ)}"><select id="so">
@@ -171,7 +176,7 @@ function renderHome(){const{b,last,cnt}=balances();let get=0,give=0;for(const k 
  const qi=$('#q');qi.oninput=()=>{homeQ=qi.value;const p=qi.selectionStart;renderHome();const n=$('#q');n.focus();n.setSelectionRange(p,p)};
  $('#so').onchange=e=>{homeSort=e.target.value;renderHome()};
  document.querySelectorAll('.row').forEach(r=>r.onclick=()=>openParty(r.dataset.id));
- $('#add').onclick=()=>partyForm();$('#sy').onclick=()=>{if(!CFG)return go({name:'settings'});toast(SYNC.msg);sync(true)};$('#st').onclick=()=>go({name:'settings'});$('#gs').onclick=()=>go({name:'search',q:''});
+ $('#add').onclick=()=>partyForm();$('#st').onclick=()=>go({name:'settings'});$('#gs').onclick=()=>go({name:'search',q:''});
  const bn=$('#bkn');if(bn)bn.onclick=backup}
 
 function backupNag(){const lb=S.lastBackup;const days=lb?(Date.now()-lb)/864e5:999;if(days<7)return'';
@@ -181,18 +186,18 @@ function openParty(id){showN=200;go({name:'party',id})}
 function go(v){view=v;history.pushState(v,'');render();scrollTo(0,0)}
 window.onpopstate=e=>{view=e.state||{name:'home'};render()};
 
-function renderParty(){const p=party(view.id);const es=S.entries.filter(e=>e.pid===p.id).sort(sortE);
+function renderParty(){const p=party(view.id);const pend=new Set((S.queue||[]).filter(o=>o.op==='entry').map(o=>o.e.id));const es=S.entries.filter(e=>e.pid===p.id).sort(sortE);
  let bal=p.opening||0;const rows=es.map(e=>{bal+=e.type==='gave'?e.amount:-e.amount;bal=Math.round(bal*100)/100;return{e,bal}});
  const shown=rows.slice(Math.max(0,rows.length-showN));
  let html='',curM='';const mt={};for(const r of rows){const m=r.e.date.slice(0,7);mt[m]=mt[m]||{g:0,t:0};mt[m][r.e.type==='gave'?'g':'t']+=r.e.amount}
  // newest first
  for(let i=shown.length-1;i>=0;i--){const{e,bal}=shown[i];const m=e.date.slice(0,7);
   if(m!==curM){curM=m;const[y,mm]=m.split('-');html+=`<div class="mon">${MNF[mm-1]} ${y}<span><span class="give">−${inr(mt[m].g)}</span> · <span class="get">+${inr(mt[m].t)}</span></span></div>`}
-  html+=`<div class="en${e.id===view.hl?' hl':''}" data-id="${e.id}"><div class="d"><small>${fdate(e.date)}</small><div>${esc(e.note)||'<span style="color:#9ca3af">—</span>'}</div></div>
+  html+=`<div class="en${e.id===view.hl?' hl':''}" data-id="${e.id}"><div class="d"><small>${fdate(e.date)}${pend.has(e.id)?' <span class="pend">⏳ pending</span>':''}</small><div>${esc(e.note)||'<span style="color:#9ca3af">—</span>'}</div></div>
    <div class="g">${e.type==='gave'?inr(e.amount):''}</div><div class="t">${e.type==='got'?inr(e.amount):''}<span class="bl">${bal>0?'Bal '+inr(bal)+' Dr':bal<0?'Bal '+inr(bal)+' Cr':'Bal ₹0'}</span></div></div>`}
  const v=bal;const tg=es.reduce((s,e)=>s+(e.type==='gave'?e.amount:0),0),tt=es.reduce((s,e)=>s+(e.type==='got'?e.amount:0),0);
  $('#app').innerHTML=`<header><button class="ib" id="bk">←</button><h1>${esc(p.name)}<br><span class="sub">${p.phone?esc(p.phone)+' · ':''}${es.length} entries</span></h1>
-  <button class="ib" id="ed" title="Edit party">✎</button></header><main>
+  ${syncBadge()}<button class="ib" id="ed" title="Edit party">✎</button></header><main>
   <div class="ptitle"><b>HUZEFA KHATABOOK — ${esc(p.name)}</b><br>Total gave ${inr(tg)} · Total got ${inr(tt)} · Balance ${inr(v)} ${v>0?'Dr':v<0?'Cr':''}</div>
   <div class="pbal"><div class="l"><small>${v>0?"You'll get":v<0?"You'll give":'Settled up'}</small><br><b class="${v>0?'get':v<0?'give':''}">${inr(v)}</b></div>
    <div style="text-align:right;font-size:12px;color:var(--muted)">Gave <b class="give" style="font-size:13px">${inr(tg)}</b><br>Got <b class="get" style="font-size:13px">${inr(tt)}</b></div></div>
@@ -230,7 +235,7 @@ function renderSearch(){const q=(view.q||'').toLowerCase().trim();let hits=[];
   for(const e of S.entries){if((e.note||'').toLowerCase().includes(q)||String(e.amount).startsWith(q)){hits.push(e)}}
   hits.sort((a,b)=>sortE(b,a));}
  const tot=hits.reduce((s,e)=>s+(e.type==='gave'?e.amount:-e.amount),0);
- $('#app').innerHTML=`<header><button class="ib" id="bk">←</button><h1>Search all entries</h1></header><main>
+ $('#app').innerHTML=`<header><button class="ib" id="bk">←</button><h1>Search all entries</h1>${syncBadge()}</header><main>
   <div class="search" style="padding-top:12px"><input id="q" placeholder="Details or amount… (e.g. petrol, 16422)" value="${esc(view.q||'')}"></div>
   ${q.length>=2?`<div style="padding:0 14px 6px;font-size:12px;color:var(--muted)">${hits.length} entries${hits.length>300?' (showing latest 300)':''}</div>`:''}
   ${hits.slice(0,300).map(e=>`<div class="en" data-id="${e.id}" data-p="${e.pid}"><div class="d"><small>${fdate(e.date)} · <span class="srch-hit">${esc(party(e.pid)?.name)}</span></small><div>${esc(e.note)}</div></div>
@@ -241,7 +246,7 @@ function renderSearch(){const q=(view.q||'').toLowerCase().trim();let hits=[];
  document.querySelectorAll('.en').forEach(r=>r.onclick=()=>{showN=1e9;go({name:'party',id:r.dataset.p,hl:r.dataset.id});setTimeout(()=>{const el=document.querySelector('.en.hl');if(el)el.scrollIntoView({block:'center'})},50)})}
 
 function renderSettings(){const n=S.entries.length;
- $('#app').innerHTML=`<header><button class="ib" id="bk">←</button><h1>Settings & Backup</h1></header><main>
+ $('#app').innerHTML=`<header><button class="ib" id="bk">←</button><h1>Settings & Backup</h1>${syncBadge()}</header><main>
   ${sheetCard()}
   <div class="card"><h3>Backup</h3><p>Your data is stored only on this phone (in this browser). Save a backup file regularly and keep it safe (WhatsApp it to yourself or Google Drive).<br>${S.lastBackup?'Last backup: '+new Date(S.lastBackup).toLocaleString():'No backup yet.'}</p>
    <button class="pri" id="b1">Save backup file</button><button id="b2">Restore from file</button></div>
@@ -296,7 +301,18 @@ let CFG=JSON.parse(localStorage.getItem('hk-cfg')||'null');
 (function(){const h=new URLSearchParams(location.hash.slice(1));if(h.get('u')&&h.get('k')){CFG={url:h.get('u'),key:h.get('k')};localStorage.setItem('hk-cfg',JSON.stringify(CFG));history.replaceState(null,'',location.pathname)}})();
 const SYNC={state:CFG?'wait':'off',msg:CFG?'Connecting…':'Not connected',busy:false,again:false,sheet:localStorage.getItem('hk-sheet')||''};
 function syncIcon(){return{off:'☁︎',wait:'⟳',ok:'✅',err:'⚠️',busy:'⟳'}[SYNC.state]||'☁︎'}
-function setSync(state,msg){SYNC.state=state;SYNC.msg=msg;const b=$('#sy');if(b){b.textContent=syncIcon();b.title=msg}const m=$('#symsg');if(m)m.textContent=msg}
+function syncLabel(){const n=S&&S.queue?S.queue.length:0;
+ if(!CFG)return['off','☁ Not linked'];
+ if(SYNC.state==='err')return['err',/Wrong/.test(SYNC.msg)?'⚠ Wrong key':'⚠ Offline'+(n?' · '+n:'')];
+ if(SYNC.state==='busy')return['busy','<i>⟳</i> '+(n?'Saving '+n:'Loading')];
+ if(n)return['wait','● '+n+' pending'];
+ if(SYNC.state==='ok')return['ok','✓ Synced'];
+ return['busy','<i>⟳</i> Connecting']}
+function syncBadge(){const[c,l]=syncLabel();return`<button class="syb ${c}" title="${esc(SYNC.msg)}">${l}</button>`}
+function paintSync(){const[c,l]=syncLabel();document.querySelectorAll('.syb').forEach(b=>{b.className='syb '+c;b.innerHTML=l;b.title=SYNC.msg})}
+document.addEventListener('click',e=>{if(!e.target.closest('.syb'))return;if(!CFG)return go({name:'settings'});toast(SYNC.msg);sync(true)});
+setInterval(()=>{if(CFG&&S&&S.queue&&S.queue.length&&!SYNC.busy)sync(false)},30000);
+function setSync(state,msg){SYNC.state=state;SYNC.msg=msg;paintSync();const m=$('#symsg');if(m)m.textContent=msg}
 let syncT=null;
 function op(o){if(!CFG)return;o=JSON.parse(JSON.stringify(o));o.qid=uid();S.queue.push(o);save();setSync('wait',S.queue.length+' change(s) waiting');clearTimeout(syncT);syncT=setTimeout(()=>sync(false),800)}
 function uploadAll(){S.queue=[{op:'replaceAll',qid:uid(),parties:S.parties,entries:S.entries}];save();setSync('busy','Uploading '+S.entries.length+' entries…');sync(true)}
@@ -305,7 +321,7 @@ async function api(body){const r=body?await fetch(CFG.url,{method:'POST',headers
 async function sync(pull){if(!CFG)return;if(SYNC.busy){SYNC.again=true;SYNC.pull=SYNC.pull||pull;return}SYNC.busy=true;
  try{while(S.queue.length){const batch=S.queue[0].op==='replaceAll'?[S.queue[0]]:S.queue.slice(0,200).filter(o=>o.op!=='replaceAll');
    const big=batch[0].op==='replaceAll';setSync('busy',big?'Uploading '+batch[0].entries.length+' entries to Google Sheet…':'Saving '+S.queue.length+' change(s)…');
-   const j=await api({ops:batch});const done=new Set(j.done||[]);S.queue=S.queue.filter(o=>!done.has(o.qid));save();if(big)toast('Uploaded to Google Sheet ✓')}
+   const j=await api({ops:batch});const done=new Set(j.done||[]);S.queue=S.queue.filter(o=>!done.has(o.qid));save();if(view.name==='party'&&!pull)rerender();if(big)toast('Uploaded to Google Sheet ✓')}
   if(pull||SYNC.pull){SYNC.pull=false;setSync('busy','Loading from Google Sheet…');const j=await api(null);
    if(!S.queue.length){if(!j.entries.length&&!j.parties.length&&S.entries.length){SYNC.busy=false;setSync('ok','Sheet is empty');
       confirmBox(`Your Google Sheet is empty. Upload all ${S.entries.length.toLocaleString('en-IN')} entries from this phone to it?`,'Upload',uploadAll);return}
