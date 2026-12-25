@@ -575,8 +575,8 @@ function renderDash(){const ps=dashParties();if(!ps.length){$('#app').innerHTML=
  const{b}=balances();const sel=DV.party==='all'?ps:ps.filter(p=>p.id===DV.party);const outst=sel.reduce((s,p)=>s+(b[p.id]||0),0);
  let G=tabGroups(A)||[];const sk={comm:(x,y)=>y.comm-x.comm,value:(x,y)=>y.value-x.value,n:(x,y)=>y.n-x.n}[DV.sort];G.sort(sk);
  const totV=G.reduce((s,g)=>s+g.value,0)||1,totC=G.reduce((s,g)=>s+g.comm,0)||1;
- const best=(t)=>{const save=DV.tab;DV.tab=t;const g=(tabGroups(A)||[]).filter(x=>!/^\(|^none$/.test(x.label)&&x.k!=='none').sort((x,y)=>y.comm-x.comm)[0];DV.tab=save;return g};
- const bm=best('model'),bc=best('card'),ba=best('account');
+ const best=(t,f='comm')=>{const save=DV.tab;DV.tab=t;const g=(tabGroups(A)||[]).filter(x=>!/^\(|^none$/.test(x.label)&&x.k!=='none').sort((x,y)=>y[f]-x[f])[0];DV.tab=save;return g};
+ const bm=best('model'),bc=best('card','value'),ba=best('account','n');
  $('#app').innerHTML=`<header><button class="ib" id="bk">←</button><h1>📊 Dashboard<br><span class="sub">${ps.length} parties · deals & commission</span></h1><button class="ib" id="dset" title="Dashboard settings">⚙</button></header><main>
   <div class="rbar">
    <div class="seg2">${[['week','Weekly'],['month','Monthly'],['quarter','Quarterly'],['year','Yearly'],['range','Date range']].map(([k,l])=>`<button data-g="${k}" class="${DV.gran===k?'on':''}">${l}</button>`).join('')}</div>
@@ -759,7 +759,7 @@ function bindSheet(){const c=id=>$(id);
  if(c('#g4'))c('#g4').onclick=()=>confirmBox('Disconnect this phone from the Google Sheet? (Data stays on the phone and in the sheet.)','Disconnect',()=>{CFG=null;localStorage.removeItem('hk-cfg');S.queue=[];save();setSync('off','Not connected');render()})}
 
 // ---------- auto update: load the newest version by itself ----------
-const APP_V='12';
+const APP_V='13';
 async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});const j=await r.json();
  if(j.v&&j.v!==APP_V){if(document.querySelector('.mask')){setTimeout(checkUpdate,15000);return}save();setTimeout(()=>location.reload(),300)}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
