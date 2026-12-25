@@ -21,7 +21,7 @@ header .sub{font-size:12px;opacity:.7;font-weight:400;letter-spacing:0}
 .syb.ok{background:#16a34a;color:#fff}.syb.wait{background:#f59e0b;color:#1f2937}.syb.busy{background:#3b82f6;color:#fff}
 .syb.err{background:#dc2626;color:#fff}.syb.off{background:rgba(255,255,255,.18);color:#fff}
 .syb i{font-style:normal;display:inline-block;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
-main{max-width:720px;margin:0 auto;padding-bottom:230px}
+main{max-width:720px;margin:0 auto;padding-bottom:110px}
 .sum{display:flex;gap:10px;padding:12px}
 .sum div{flex:1;background:var(--card);border-radius:12px;padding:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
 .sum small{display:block;color:var(--muted);font-size:12px}
@@ -213,16 +213,10 @@ function renderParty(){const p=party(view.id);const pend=new Set((S.queue||[]).f
   <div class="acts">${p.phone?`<button class="chip" id="wa">WhatsApp balance</button><a class="chip" href="tel:${esc(p.phone)}" style="text-decoration:none">Call</a>`:''}
    <button class="chip" id="pr">Print / PDF</button><button class="chip" id="csv">Excel (CSV)</button></div>
   <div class="th"><span>Date · Details</span><span>You gave</span><span>You got</span></div>
-  ${html||'<div class="empty">No entries yet.<br>Enter the amount and details below, choose YOU GAVE or YOU GOT, then tap SAVE</div>'}
+  ${html||'<div class="empty">No entries yet.<br>Tap YOU GAVE or YOU GOT below to add an entry</div>'}
   ${rows.length>showN?`<button class="chip more" id="more">Show older entries (${rows.length-showN} more)</button>`:''}
   </main>
-  <div class="qbar"><div class="qin">
-   <div class="qrow"><div class="fld"><label for="qa">Amount ₹</label><input type="text" id="qa" inputmode="decimal" placeholder="0" autocomplete="off" enterkeyhint="next" value="${esc(QD.a)}"></div>
-    <div class="fld" style="flex:none"><label for="qd">Date</label><input type="date" class="qdate" id="qd" value="${lastDate}"></div></div>
-   <div class="fld" style="margin-top:6px"><label for="qn">Details</label><input type="text" id="qn" placeholder="e.g. bike petrol" autocomplete="off" enterkeyhint="done" value="${esc(QD.n)}"></div>
-   <div class="qhint" id="qh"></div>
-   <div class="qbtns"><button class="tg gv${QD.t==='gave'?' on':''}" data-t="gave">YOU GAVE −</button><button class="tg gt${QD.t==='got'?' on':''}" data-t="got">YOU GOT +</button>
-    <button class="qsave" id="qs">SAVE</button></div></div></div>`;
+  <div class="qbar"><div class="qin"><div class="qbtns" style="margin:0"><button class="bgave" id="qg">YOU GAVE −</button><button class="bgot" id="qt">YOU GOT +</button></div></div></div>`;
  $('#bk').onclick=()=>history.back();$('#ed').onclick=()=>partyForm(p);
  document.querySelectorAll('.en').forEach(r=>r.onclick=()=>entryForm(S.entries.find(e=>e.id===r.dataset.id)));
  const m=$('#more');if(m)m.onclick=()=>{showN+=500;renderParty()};
@@ -230,21 +224,24 @@ function renderParty(){const p=party(view.id);const pend=new Set((S.queue||[]).f
  $('#csv').onclick=()=>csv(p,rows);
  const wa=$('#wa');if(wa)wa.onclick=()=>{const t=`${p.name}, balance: ${inr(v)} ${v>0?'(you have to pay)':v<0?'(we have to pay)':'(settled)'} — HUZEFA KHATABOOK`;
   let ph=p.phone.replace(/\D/g,'');if(ph.length===10)ph='91'+ph;open('https://wa.me/'+ph+'?text='+encodeURIComponent(t))};
- const qa=$('#qa'),qn=$('#qn'),qh=$('#qh'),qd=$('#qd'),qs=$('#qs');
- const paint=()=>{document.querySelectorAll('.tg').forEach(b=>b.classList.toggle('on',b.dataset.t===QD.t));qs.className='qsave'+(QD.t?' '+QD.t:'');
-  const r=parseLine(qa.value);qh.innerHTML=qa.value.trim()&&!r?'<span class="give">Amount is not valid</span>':r&&r.expr?'= <b>'+inr(r.amount)+'</b>':''};
- qa.oninput=()=>{QD.a=qa.value;paint()};qn.oninput=()=>{QD.n=qn.value};
- document.querySelectorAll('.tg').forEach(b=>b.onclick=()=>{QD.t=b.dataset.t;paint()});
- qd.onchange=()=>{lastDate=qd.value||today()};
- qs.onclick=()=>{const r=parseLine(qa.value);
-  if(!r){qh.innerHTML='<span class="give">Enter the amount</span>';qa.focus();return}
-  if(!QD.t){qh.innerHTML='<span class="give">Choose YOU GAVE or YOU GOT</span>';return}
-  const type=QD.t,note=(r.note?r.note+' ':'')+qn.value.trim();
-  const e={id:uid(),pid:p.id,date:qd.value||today(),type,amount:r.amount,note:note.trim(),ts:Date.now()};S.entries.push(e);save();op({op:'entry',e});
-  QD={a:'',n:'',t:''};view.hl=e.id;renderParty();
-  toast('Saved: '+(type==='gave'?'Gave ':'Got ')+inr(r.amount),()=>{S.entries=S.entries.filter(x=>x!==e);save();op({op:'delEntry',id:e.id});renderParty()})};
- qa.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();qn.focus()}};
- qn.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();qn.blur()}};paint()}
+ $('#qg').onclick=()=>addForm(p,'gave');$('#qt').onclick=()=>addForm(p,'got')}
+function addForm(p,type){const gv=type==='gave';
+ modal(`<h3 style="color:${gv?'var(--red)':'var(--green)'}">${gv?'YOU GAVE −':'YOU GOT +'} <span style="color:var(--muted);font-weight:400;font-size:14px">· ${esc(p.name)}</span></h3>
+  <label>Amount ₹</label><input id="aa" inputmode="decimal" autocomplete="off" placeholder="0" style="font-size:24px;font-weight:700;color:${gv?'var(--red)':'var(--green)'}">
+  <div id="ah" style="font-size:12px;color:var(--muted);min-height:16px;margin-top:3px"></div>
+  <label>Details</label><input id="an" autocomplete="off" placeholder="e.g. bike petrol" enterkeyhint="done">
+  <label>Date</label><input id="ad" type="date" value="${lastDate}">
+  <div class="btns"><button id="ac">Cancel</button><button class="pri" id="as" style="background:${gv?'var(--red)':'var(--green)'};border-color:${gv?'var(--red)':'var(--green)'}">SAVE</button></div>`,(m,close)=>{
+  const aa=m.querySelector('#aa'),an=m.querySelector('#an'),ah=m.querySelector('#ah');
+  aa.oninput=()=>{const r=parseLine(aa.value);ah.innerHTML=aa.value.trim()&&!r?'<span class="give">Amount is not valid</span>':r&&r.expr?'= <b>'+inr(r.amount)+'</b>':''};
+  aa.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();an.focus()}};
+  an.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();m.querySelector('#as').click()}};
+  m.querySelector('#ac').onclick=close;
+  m.querySelector('#as').onclick=()=>{const r=parseLine(aa.value);if(!r){ah.innerHTML='<span class="give">Enter the amount</span>';aa.focus();return}
+   const d=m.querySelector('#ad').value||today();lastDate=d;
+   const e={id:uid(),pid:p.id,date:d,type,amount:r.amount,note:((r.note?r.note+' ':'')+an.value.trim()).trim(),ts:Date.now()};
+   S.entries.push(e);save();op({op:'entry',e});close();view.hl=e.id;renderParty();
+   toast('Saved: '+(gv?'Gave ':'Got ')+inr(r.amount),()=>{S.entries=S.entries.filter(x=>x!==e);save();op({op:'delEntry',id:e.id});renderParty()})}})}
 
 function csv(p,rows){const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
  const lines=[['Date','Details','You Gave (Debit)','You Got (Credit)','Balance'].join(',')].concat(rows.map(({e,bal})=>[e.date,q(e.note),e.type==='gave'?e.amount:'',e.type==='got'?e.amount:'',bal].join(',')));
@@ -349,7 +346,7 @@ async function sync(pull){if(!CFG)return;if(SYNC.busy){SYNC.again=true;SYNC.pull
   SYNC.lastOk=Date.now();setSync('ok','Synced with Google Sheet · '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}
  catch(e){setSync('err',/Wrong key/.test(e.message)?'Wrong secret word – check Settings':(S.queue.length?'Offline – '+S.queue.length+' change(s) waiting':'Offline – showing saved copy'))}
  finally{SYNC.busy=false;if(SYNC.again){SYNC.again=false;sync(false)}}}
-function rerender(){if(document.querySelector('.mask'))return;const a=document.activeElement;if(a&&(a.id==='qa'||a.id==='qn'))return;const y=scrollY;render();scrollTo(0,y)}
+function rerender(){if(document.querySelector('.mask'))return;const y=scrollY;render();scrollTo(0,y)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&CFG)sync(true)});
 addEventListener('online',()=>CFG&&sync(false));
 function sheetCard(){return`<div class="card"><h3>Google Sheet</h3>${CFG?`<p><b id="symsg">${esc(SYNC.msg)}</b><br>Every entry is saved to the Google Sheet. Changes made on another phone or in the sheet show up when the app is opened.</p>
