@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1c2b3a">
+<title>HUZEFA KHATABOOK</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<style>
+:root{--ink:#1c2b3a;--bg:#f4f5f7;--card:#fff;--line:#e5e7eb;--muted:#6b7280;--red:#c0392b;--redbg:#fdecea;--green:#13804a;--greenbg:#e7f6ee;--gold:#b8892d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:#111827;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit}
+header{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:12px 14px calc(12px);display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;letter-spacing:.06em;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .sub{font-size:12px;opacity:.7;font-weight:400;letter-spacing:0}
+.ib{background:none;border:0;color:inherit;font-size:22px;padding:4px 8px;border-radius:8px;cursor:pointer}
+.ib:active{background:rgba(255,255,255,.12)}
+main{max-width:720px;margin:0 auto;padding-bottom:120px}
+.sum{display:flex;gap:10px;padding:12px}
+.sum div{flex:1;background:var(--card);border-radius:12px;padding:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.sum small{display:block;color:var(--muted);font-size:12px}
+.sum b{font-size:19px}
+.get{color:var(--green)}.give{color:var(--red)}
+.search{padding:0 12px 8px;display:flex;gap:8px}
+.search input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.search select{border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 8px}
+.list{background:var(--card);margin:0 12px;border-radius:12px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:11px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:last-child{border-bottom:0}
+.av{width:38px;height:38px;border-radius:50%;background:#e8ecf1;color:var(--ink);display:grid;place-items:center;font-weight:700;flex:none}
+.row .nm{flex:1;min-width:0}
+.row .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.row .nm small{color:var(--muted);font-size:12px}
+.row .amt{text-align:right;font-weight:700}
+.row .amt small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+.empty{text-align:center;color:var(--muted);padding:30px 16px}
+.fab{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));background:var(--ink);color:#fff;border:0;border-radius:28px;padding:14px 20px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
+/* party page */
+.pbal{margin:12px;background:var(--card);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:10px}
+.pbal .l{flex:1}.pbal small{color:var(--muted)}
+.pbal b{font-size:22px}
+.acts{display:flex;gap:8px;padding:0 12px 6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#fff;border-radius:18px;padding:6px 12px;font-size:13px;cursor:pointer;color:var(--ink)}
+.th{display:grid;grid-template-columns:1fr 84px 84px;gap:6px;padding:6px 14px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.th span:nth-child(n+2){text-align:right}
+.mon{padding:10px 14px 4px;font-size:12px;font-weight:700;color:var(--ink);display:flex;justify-content:space-between}
+.mon span{font-weight:400;color:var(--muted)}
+.en{display:grid;grid-template-columns:1fr 84px 84px;gap:6px;padding:9px 14px;background:var(--card);border-bottom:1px solid var(--line);cursor:pointer;align-items:start}
+.en .d small{color:var(--muted);font-size:11.5px;display:block}
+.en .d div{word-break:break-word}
+.en .g,.en .t{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.en .g{color:var(--red)}.en .t{color:var(--green)}
+.en .bl{font-size:11px;color:var(--muted);font-weight:400;display:block}
+.en.hl{background:#fff8e6}
+.more{display:block;margin:10px auto;}
+/* quick bar */
+.qbar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));z-index:6;box-shadow:0 -2px 10px rgba(0,0,0,.06)}
+.qin{max-width:720px;margin:0 auto}
+.qrow{display:flex;gap:8px;align-items:center}
+.qrow input[type=text]{flex:1;min-width:0;padding:12px;border:1.5px solid var(--line);border-radius:10px;font-size:16px}
+.qrow input[type=text]:focus{outline:none;border-color:var(--ink)}
+.qdate{border:1px solid var(--line);border-radius:10px;padding:0 6px;height:46px;background:#fff;font-size:13px;width:118px}
+.qbtns{display:flex;gap:8px;margin-top:8px}
+.qbtns button{flex:1;border:0;border-radius:10px;padding:12px;font-weight:700;color:#fff;font-size:15px;cursor:pointer}
+.bgave{background:var(--red)}.bgot{background:var(--green)}
+.qhint{font-size:12px;color:var(--muted);margin-top:5px;min-height:16px}
+/* modal */
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:#fff;width:100%;max-width:560px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+.sheet h3{margin:0 0 12px}
+.sheet label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+.sheet input,.sheet textarea,.sheet select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:16px;background:#fff}
+.sheet .btns{display:flex;gap:8px;margin-top:16px}
+.sheet .btns button{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:600;cursor:pointer}
+.sheet .btns .pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+.sheet .btns .del{color:var(--red)}
+.seg{display:flex;gap:8px}.seg button{flex:1;padding:11px;border-radius:10px;border:1.5px solid var(--line);background:#fff;font-weight:700;cursor:pointer}
+.seg .on.gv{background:var(--redbg);border-color:var(--red);color:var(--red)}
+.seg .on.gt{background:var(--greenbg);border-color:var(--green);color:var(--green)}
+.toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:#111827;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:.95}
+.toast button{background:none;border:0;color:#fbbf24;font-weight:700;margin-left:8px;pointer-events:auto}
+.card{background:#fff;margin:12px;border-radius:12px;padding:14px}
+.card h3{margin:0 0 6px;font-size:15px}.card p{margin:0 0 10px;color:var(--muted);font-size:13px}
+.card button{padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:600;margin:0 6px 6px 0;cursor:pointer}
+.card .pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+.welcome{text-align:center;padding:40px 20px}
+.welcome h2{margin:0 0 8px;letter-spacing:.05em;color:var(--ink)}
+.welcome p{color:var(--muted)}
+.welcome button{background:var(--ink);color:#fff;border:0;border-radius:12px;padding:14px 22px;font-weight:700;margin:6px}
+.welcome .alt{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.srch-hit{font-size:12px;color:var(--gold);font-weight:600}
+@media print{header,.qbar,.acts,.fab,.search,.more{display:none!important}body{background:#fff}.en{break-inside:avoid}.ptitle{display:block!important}}
+.ptitle{display:none;padding:10px 14px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+// ---------- storage (IndexedDB, one record) ----------
+const DB='huzefa-khatabook',ST='kv';
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(ST);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function load(){const db=await idb();return new Promise(res=>{const q=db.transaction(ST).objectStore(ST).get('data');q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}
+let saveT=null;
+function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{const db=await idb();db.transaction(ST,'readwrite').objectStore(ST).put(S,'data')},150)}
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+
+// ---------- state ----------
+let S=null; // {parties:[], entries:[], lastBackup}
+let view={name:'home'};
+let homeQ='',homeSort='recent',showN=200,lastDate=today();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MNF=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function fdate(s){const[y,m,d]=s.split('-');return d+' '+MN[m-1]+' '+y}
+function inr(n){n=Math.round(Math.abs(n)*100)/100;const[i,f]=n.toFixed(2).split('.');let x=i.slice(-3),r=i.slice(0,-3);if(r)x=r.replace(/\B(?=(\d{2})+(?!\d))/g,',')+','+x;return '₹'+x+(f!=='00'?'.'+f:'')}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+function toast(msg,undo){const t=$('#toast');t.innerHTML=esc(msg)+(undo?' <button id="undo">UNDO</button>':'');t.classList.add('on');if(undo)$('#undo').onclick=()=>{undo();t.classList.remove('on')};clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),undo?5000:2200)}
+
+// balance: + = you'll get (Dr), - = you'll give (Cr)
+function balances(){const b={},last={},cnt={};for(const p of S.parties){b[p.id]=p.opening||0;last[p.id]=p.created||'';cnt[p.id]=0}
+  for(const e of S.entries){if(!(e.pid in b))continue;b[e.pid]+=e.type==='gave'?e.amount:-e.amount;cnt[e.pid]++;if(e.date>last[e.pid])last[e.pid]=e.date}
+  for(const k in b)b[k]=Math.round(b[k]*100)/100;return{b,last,cnt}}
+const party=id=>S.parties.find(p=>p.id===id);
+const sortE=(a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.ts||0)-(b.ts||0);
+
+// quick-line parser: "500 bike petrol", "bike petrol 500", "100+50 chai"
+function parseLine(s){s=s.trim();if(!s)return null;const toks=s.split(/\s+/);
+  const isAmt=t=>/^₹?[\d,]*\.?\d+([+\-*x×][\d,]*\.?\d+)*$/.test(t);
+  let idx=isAmt(toks[0])?0:isAmt(toks[toks.length-1])?toks.length-1:-1;if(idx<0)return null;
+  let expr=toks[idx].replace(/[₹,]/g,'').replace(/[x×]/g,'*');
+  let amt;try{if(!/^[\d.+\-*]+$/.test(expr))return null;amt=Function('return ('+expr+')')()}catch(e){return null}
+  if(!isFinite(amt)||amt<=0)return null;toks.splice(idx,1);
+  return{amount:Math.round(amt*100)/100,note:toks.join(' '),expr:/[+\-*]/.test(expr)?expr:null}}
+
+// ---------- render ----------
+function render(){if(!S.parties.length&&!S.entries.length&&!S.started&&!CFG)return renderWelcome();
+  if(view.name==='party'&&party(view.id))return renderParty();
+  if(view.name==='settings')return renderSettings();
+  if(view.name==='search')return renderSearch();
+  view={name:'home'};renderHome()}
+
+function renderWelcome(){$('#app').innerHTML=`<header><h1>HUZEFA KHATABOOK</h1></header><main><div class="welcome">
+ <h2>HUZEFA KHATABOOK</h2><p>Import your old Khatabook data file<br><b>huzefa-khatabook-data.json</b><br>(it is in your phone's Download folder)</p>
+ <button id="imp">Import data file</button><br><button class="alt" id="con">Connect Google Sheet</button><br><button class="alt" id="fresh">Start empty</button></div></main>`;
+ $('#con').onclick=()=>{S.started=1;go({name:'settings'})};
+ $('#imp').onclick=()=>pickFile();$('#fresh').onclick=()=>{S.started=1;save();render()}}
+
+function renderHome(){const{b,last,cnt}=balances();let get=0,give=0;for(const k in b){if(b[k]>0)get+=b[k];else give-=b[k]}
+ const q=homeQ.toLowerCase();let ps=S.parties.filter(p=>!q||p.name.toLowerCase().includes(q)||(p.phone||'').includes(q));
+ const srt={recent:(x,y)=>last[y.id].localeCompare(last[x.id]),name:(x,y)=>x.name.localeCompare(y.name),high:(x,y)=>Math.abs(b[y.id])-Math.abs(b[x.id]),get:(x,y)=>b[y.id]-b[x.id],give:(x,y)=>b[x.id]-b[y.id]};
+ ps.sort(srt[homeSort]);
+ const sel=homeSort;
+ $('#app').innerHTML=`<header><h1>HUZEFA KHATABOOK<br><span class="sub">${S.parties.length} parties · ${S.entries.length.toLocaleString("en-IN")} entries</span></h1>
+  <button class="ib sy" id="sy" title="Sync now">${syncIcon()}</button><button class="ib" id="gs" title="Search all entries">🔍</button><button class="ib" id="st" title="Settings">⚙</button></header><main>
+  <div class="sum"><div><small>You'll get</small><b class="get">${inr(get)}</b></div><div><small>You'll give</small><b class="give">${inr(give)}</b></div></div>
+  ${backupNag()}
+  <div class="search"><input id="q" placeholder="Search party…" value="${esc(homeQ)}"><select id="so">
+   ${[['recent','Recent'],['name','A–Z'],['high','Highest'],['get','You get'],['give','You give']].map(([v,l])=>`<option value="${v}"${v===sel?' selected':''}>${l}</option>`).join('')}</select></div>
+  <div class="list">${ps.map(p=>{const v=b[p.id];return`<div class="row" data-id="${p.id}"><div class="av">${esc(p.name.trim()[0]||'?').toUpperCase()}</div>
+   <div class="nm"><b>${esc(p.name)}</b><small>${last[p.id]?fdate(last[p.id]):''} · ${cnt[p.id]} entries</small></div>
+   <div class="amt ${v>0?'get':v<0?'give':''}">${v?inr(v):'₹0'}<small>${v>0?"You'll get":v<0?"You'll give":'Settled'}</small></div></div>`}).join('')||'<div class="empty">No party found</div>'}</div>
+  </main><button class="fab" id="add">+ Add Party</button>`;
+ const qi=$('#q');qi.oninput=()=>{homeQ=qi.value;const p=qi.selectionStart;renderHome();const n=$('#q');n.focus();n.setSelectionRange(p,p)};
+ $('#so').onchange=e=>{homeSort=e.target.value;renderHome()};
+ document.querySelectorAll('.row').forEach(r=>r.onclick=()=>openParty(r.dataset.id));
+ $('#add').onclick=()=>partyForm();$('#sy').onclick=()=>{if(!CFG)return go({name:'settings'});toast(SYNC.msg);sync(true)};$('#st').onclick=()=>go({name:'settings'});$('#gs').onclick=()=>go({name:'search',q:''});
+ const bn=$('#bkn');if(bn)bn.onclick=backup}
+
+function backupNag(){const lb=S.lastBackup;const days=lb?(Date.now()-lb)/864e5:999;if(days<7)return'';
+ return`<div class="card" style="margin-top:0;display:flex;align-items:center;gap:10px;padding:10px 12px"><div style="flex:1;font-size:13px">⚠️ ${lb?'Last backup '+Math.floor(days)+' days ago':'No backup yet'}. Data lives only on this phone.</div><button class="pri" id="bkn" style="margin:0">Backup</button></div>`}
+
+function openParty(id){showN=200;go({name:'party',id})}
+function go(v){view=v;history.pushState(v,'');render();scrollTo(0,0)}
+window.onpopstate=e=>{view=e.state||{name:'home'};render()};
+
+function renderParty(){const p=party(view.id);const es=S.entries.filter(e=>e.pid===p.id).sort(sortE);
+ let bal=p.opening||0;const rows=es.map(e=>{bal+=e.type==='gave'?e.amount:-e.amount;bal=Math.round(bal*100)/100;return{e,bal}});
+ const shown=rows.slice(Math.max(0,rows.length-showN));
+ let html='',curM='';const mt={};for(const r of rows){const m=r.e.date.slice(0,7);mt[m]=mt[m]||{g:0,t:0};mt[m][r.e.type==='gave'?'g':'t']+=r.e.amount}
+ // newest first
+ for(let i=shown.length-1;i>=0;i--){const{e,bal}=shown[i];const m=e.date.slice(0,7);
+  if(m!==curM){curM=m;const[y,mm]=m.split('-');html+=`<div class="mon">${MNF[mm-1]} ${y}<span><span class="give">−${inr(mt[m].g)}</span> · <span class="get">+${inr(mt[m].t)}</span></span></div>`}
+  html+=`<div class="en${e.id===view.hl?' hl':''}" data-id="${e.id}"><div class="d"><small>${fdate(e.date)}</small><div>${esc(e.note)||'<span style="color:#9ca3af">—</span>'}</div></div>
+   <div class="g">${e.type==='gave'?inr(e.amount):''}</div><div class="t">${e.type==='got'?inr(e.amount):''}<span class="bl">${bal>0?'Bal '+inr(bal)+' Dr':bal<0?'Bal '+inr(bal)+' Cr':'Bal ₹0'}</span></div></div>`}
+ const v=bal;const tg=es.reduce((s,e)=>s+(e.type==='gave'?e.amount:0),0),tt=es.reduce((s,e)=>s+(e.type==='got'?e.amount:0),0);
+ $('#app').innerHTML=`<header><button class="ib" id="bk">←</button><h1>${esc(p.name)}<br><span class="sub">${p.phone?esc(p.phone)+' · ':''}${es.length} entries</span></h1>
+  <button class="ib" id="ed" title="Edit party">✎</button></header><main>
+  <div class="ptitle"><b>HUZEFA KHATABOOK — ${esc(p.name)}</b><br>Total gave ${inr(tg)} · Total got ${inr(tt)} · Balance ${inr(v)} ${v>0?'Dr':v<0?'Cr':''}</div>
+  <div class="pbal"><div class="l"><small>${v>0?"You'll get":v<0?"You'll give":'Settled up'}</small><br><b class="${v>0?'get':v<0?'give':''}">${inr(v)}</b></div>
+   <div style="text-align:right;font-size:12px;color:var(--muted)">Gave <b class="give" style="font-size:13px">${inr(tg)}</b><br>Got <b class="get" style="font-size:13px">${inr(tt)}</b></div></div>
+  <div class="acts">${p.phone?`<button class="chip" id="wa">WhatsApp balance</button><a class="chip" href="tel:${esc(p.phone)}" style="text-decoration:none">Call</a>`:''}
+   <button class="chip" id="pr">Print / PDF</button><button class="chip" id="csv">Excel (CSV)</button></div>
+  <div class="th"><span>Date · Details</span><span>You gave</span><span>You got</span></div>
+  ${html||'<div class="empty">No entries yet.<br>Type an amount and details below, e.g. <b>500 bike petrol</b></div>'}
+  ${rows.length>showN?`<button class="chip more" id="more">Show older entries (${rows.length-showN} more)</button>`:''}
+  </main>
+  <div class="qbar"><div class="qin"><div class="qrow"><input type="text" id="ql" placeholder="Amount + details  e.g. 500 bike petrol" autocomplete="off" enterkeyhint="done">
+   <input type="date" class="qdate" id="qd" value="${lastDate}"></div><div class="qhint" id="qh"></div>
+   <div class="qbtns"><button class="bgave" id="qg">YOU GAVE −</button><button class="bgot" id="qt">YOU GOT +</button></div></div></div>`;
+ $('#bk').onclick=()=>history.back();$('#ed').onclick=()=>partyForm(p);
+ document.querySelectorAll('.en').forEach(r=>r.onclick=()=>entryForm(S.entries.find(e=>e.id===r.dataset.id)));
+ const m=$('#more');if(m)m.onclick=()=>{showN+=500;renderParty()};
+ $('#pr').onclick=()=>{showN=1e9;renderParty();setTimeout(()=>print(),100)};
+ $('#csv').onclick=()=>csv(p,rows);
+ const wa=$('#wa');if(wa)wa.onclick=()=>{const t=`${p.name}, balance: ${inr(v)} ${v>0?'(you have to pay)':v<0?'(we have to pay)':'(settled)'} — HUZEFA KHATABOOK`;
+  let ph=p.phone.replace(/\D/g,'');if(ph.length===10)ph='91'+ph;open('https://wa.me/'+ph+'?text='+encodeURIComponent(t))};
+ const ql=$('#ql'),qh=$('#qh'),qd=$('#qd');
+ ql.oninput=()=>{const r=parseLine(ql.value);qh.innerHTML=!ql.value.trim()?'':r?`<b>${inr(r.amount)}</b>${r.expr?' ('+esc(r.expr)+')':''} · ${esc(r.note)||'no details'}`:'<span class="give">Type an amount, e.g. 500 petrol</span>'};
+ qd.onchange=()=>{lastDate=qd.value||today()};
+ const add=type=>{const r=parseLine(ql.value);if(!r){qh.innerHTML='<span class="give">Type an amount first, e.g. 500 petrol</span>';ql.focus();return}
+  const e={id:uid(),pid:p.id,date:qd.value||today(),type,amount:r.amount,note:r.note,ts:Date.now()};S.entries.push(e);save();op({op:'entry',e});
+  view.hl=e.id;renderParty();toast((type==='gave'?'Gave ':'Got ')+inr(r.amount),()=>{S.entries=S.entries.filter(x=>x!==e);save();op({op:'delEntry',id:e.id});renderParty()});$('#ql').focus()};
+ $('#qg').onclick=()=>add('gave');$('#qt').onclick=()=>add('got');
+ ql.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ql.blur()}}}
+
+function csv(p,rows){const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+ const lines=[['Date','Details','You Gave (Debit)','You Got (Credit)','Balance'].join(',')].concat(rows.map(({e,bal})=>[e.date,q(e.note),e.type==='gave'?e.amount:'',e.type==='got'?e.amount:'',bal].join(',')));
+ dl(new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv'}),p.name.replace(/[^\w ]+/g,'')+' - Huzefa Khatabook.csv')}
+
+function renderSearch(){const q=(view.q||'').toLowerCase().trim();let hits=[];
+ if(q.length>=2){const pm={};for(const p of S.parties)pm[p.id]=p.name;
+  for(const e of S.entries){if((e.note||'').toLowerCase().includes(q)||String(e.amount).startsWith(q)){hits.push(e)}}
+  hits.sort((a,b)=>sortE(b,a));}
+ const tot=hits.reduce((s,e)=>s+(e.type==='gave'?e.amount:-e.amount),0);
+ $('#app').innerHTML=`<header><button class="ib" id="bk">←</button><h1>Search all entries</h1></header><main>
+  <div class="search" style="padding-top:12px"><input id="q" placeholder="Details or amount… (e.g. petrol, 16422)" value="${esc(view.q||'')}"></div>
+  ${q.length>=2?`<div style="padding:0 14px 6px;font-size:12px;color:var(--muted)">${hits.length} entries${hits.length>300?' (showing latest 300)':''}</div>`:''}
+  ${hits.slice(0,300).map(e=>`<div class="en" data-id="${e.id}" data-p="${e.pid}"><div class="d"><small>${fdate(e.date)} · <span class="srch-hit">${esc(party(e.pid)?.name)}</span></small><div>${esc(e.note)}</div></div>
+   <div class="g">${e.type==='gave'?inr(e.amount):''}</div><div class="t">${e.type==='got'?inr(e.amount):''}</div></div>`).join('')}
+  ${q.length<2?'<div class="empty">Type at least 2 letters</div>':''}</main>`;
+ $('#bk').onclick=()=>history.back();
+ const qi=$('#q');qi.focus();qi.oninput=()=>{view.q=qi.value;const p=qi.selectionStart;history.replaceState(view,'');renderSearch();const n=$('#q');n.setSelectionRange(p,p)};
+ document.querySelectorAll('.en').forEach(r=>r.onclick=()=>{showN=1e9;go({name:'party',id:r.dataset.p,hl:r.dataset.id});setTimeout(()=>{const el=document.querySelector('.en.hl');if(el)el.scrollIntoView({block:'center'})},50)})}
+
+function renderSettings(){const n=S.entries.length;
+ $('#app').innerHTML=`<header><button class="ib" id="bk">←</button><h1>Settings & Backup</h1></header><main>
+  ${sheetCard()}
+  <div class="card"><h3>Backup</h3><p>Your data is stored only on this phone (in this browser). Save a backup file regularly and keep it safe (WhatsApp it to yourself or Google Drive).<br>${S.lastBackup?'Last backup: '+new Date(S.lastBackup).toLocaleString():'No backup yet.'}</p>
+   <button class="pri" id="b1">Save backup file</button><button id="b2">Restore from file</button></div>
+  <div class="card"><h3>Data</h3><p>${S.parties.length} parties · ${n.toLocaleString('en-IN')} entries</p><button id="b4">Export all as Excel (CSV)</button></div>
+  <div class="card"><h3>Danger zone</h3><p>Erase everything on this phone. Save a backup first.</p><button id="b3" style="color:var(--red)">Erase all data</button></div>
+  <div class="card"><p>HUZEFA KHATABOOK · works offline. Tip: open in Chrome → ⋮ → “Add to Home screen”.</p></div></main>`;
+ $('#bk').onclick=()=>history.back();bindSheet();$('#b1').onclick=backup;$('#b2').onclick=()=>pickFile();
+ $('#b3').onclick=()=>confirmBox('Erase ALL data from this phone? (The Google Sheet is NOT touched; this phone is disconnected from it.)','Erase',()=>{S={parties:[],entries:[],queue:[]};CFG=null;localStorage.removeItem('hk-cfg');save();go({name:'home'})});
+ $('#b4').onclick=()=>{const pm={};S.parties.forEach(p=>pm[p.id]=p.name);const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  const L=['Party,Date,Details,You Gave,You Got'].concat([...S.entries].sort(sortE).map(e=>[q(pm[e.pid]),e.date,q(e.note),e.type==='gave'?e.amount:'',e.type==='got'?e.amount:''].join(',')));
+  dl(new Blob(['\ufeff'+L.join('\n')],{type:'text/csv'}),'Huzefa Khatabook - all entries '+today()+'.csv')}}
+
+// ---------- forms ----------
+function modal(html,bind){const m=document.createElement('div');m.className='mask';m.innerHTML=`<div class="sheet">${html}</div>`;document.body.appendChild(m);
+ const close=()=>m.remove();m.onclick=e=>{if(e.target===m)close()};bind(m,close);const f=m.querySelector('input,textarea');if(f)setTimeout(()=>f.focus(),50)}
+function confirmBox(msg,ok,fn){modal(`<h3>${esc(msg)}</h3><div class="btns"><button id="c0">Cancel</button><button class="pri" id="c1">${esc(ok)}</button></div>`,(m,close)=>{m.querySelector('#c0').onclick=close;m.querySelector('#c1').onclick=()=>{close();fn()}})}
+
+function partyForm(p){modal(`<h3>${p?'Edit party':'Add party'}</h3><label>Name</label><input id="pn" value="${esc(p?.name||'')}"><label>Mobile (optional)</label><input id="pp" type="tel" inputmode="tel" value="${esc(p?.phone||'')}">
+ <div class="btns">${p?'<button class="del" id="pd">Delete</button>':''}<button id="pc">Cancel</button><button class="pri" id="ps">Save</button></div>`,(m,close)=>{
+ m.querySelector('#pc').onclick=close;
+ m.querySelector('#ps').onclick=()=>{const name=m.querySelector('#pn').value.trim(),phone=m.querySelector('#pp').value.trim();if(!name)return m.querySelector('#pn').focus();
+  if(p){p.name=name;p.phone=phone;save();op({op:'party',p});close();render()}else{const np={id:uid(),name,phone,opening:0,created:today()};S.parties.push(np);S.started=1;save();op({op:'party',p:np});close();openParty(np.id)}};
+ const d=m.querySelector('#pd');if(d)d.onclick=()=>{close();const cnt=S.entries.filter(e=>e.pid===p.id).length;confirmBox(`Delete "${p.name}" and its ${cnt} entries?`,'Delete',()=>{
+  const oldP=[...S.parties],oldE=[...S.entries];S.parties=S.parties.filter(x=>x!==p);S.entries=S.entries.filter(e=>e.pid!==p.id);save();op({op:'delParty',id:p.id});view={name:'home'};history.replaceState(view,'');render();
+  toast('Party deleted',()=>{S.parties=oldP;S.entries=oldE;save();op({op:'party',p});oldE.filter(e=>e.pid===p.id).forEach(e=>op({op:'entry',e}));render()})})}})}
+
+function entryForm(e){let type=e.type;modal(`<h3>Edit entry</h3><div class="seg"><button class="gv" data-t="gave">YOU GAVE −</button><button class="gt" data-t="got">YOU GOT +</button></div>
+ <label>Amount</label><input id="ea" inputmode="decimal" value="${e.amount}"><label>Details</label><textarea id="en" rows="2">${esc(e.note)}</textarea><label>Date</label><input id="ed" type="date" value="${e.date}">
+ <label>Party</label><select id="ep">${[...S.parties].sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${p.id}"${p.id===e.pid?' selected':''}>${esc(p.name)}</option>`).join('')}</select>
+ <div class="btns"><button class="del" id="edl">Delete</button><button id="ec">Cancel</button><button class="pri" id="es">Save</button></div>`,(m,close)=>{
+ const seg=()=>m.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.t===type));seg();
+ m.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{type=b.dataset.t;seg()});
+ m.querySelector('#ec').onclick=close;
+ m.querySelector('#es').onclick=()=>{const r=parseLine(m.querySelector('#ea').value);if(!r)return m.querySelector('#ea').focus();
+  Object.assign(e,{type,amount:r.amount,note:m.querySelector('#en').value.trim(),date:m.querySelector('#ed').value||e.date,pid:m.querySelector('#ep').value});save();op({op:'entry',e});close();render()};
+ m.querySelector('#edl').onclick=()=>{close();const i=S.entries.indexOf(e);S.entries.splice(i,1);save();op({op:'delEntry',id:e.id});render();toast('Entry deleted',()=>{S.entries.splice(i,0,e);save();op({op:'entry',e});render()})}})}
+
+// ---------- backup ----------
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+async function backup(){const data=JSON.stringify({app:'huzefa-khatabook',version:1,exported:new Date().toISOString(),parties:S.parties,entries:S.entries});
+ const name='huzefa-khatabook-backup-'+today()+'.json';const file=new File([data],name,{type:'application/json'});
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name})}else dl(file,name);S.lastBackup=Date.now();save();toast('Backup saved');render()}catch(e){if(e.name!=='AbortError'){dl(file,name);S.lastBackup=Date.now();save();render()}}}
+function pickFile(){const f=$('#file');f.value='';f.onchange=async()=>{const file=f.files[0];if(!file)return;try{const d=JSON.parse(await file.text());
+  if(!Array.isArray(d.parties)||!Array.isArray(d.entries))throw 0;
+  const go2=()=>{S={parties:d.parties,entries:d.entries,started:1,lastBackup:Date.now(),queue:[]};save();if(CFG)uploadAll();view={name:'home'};render();toast(`Loaded ${d.parties.length} parties, ${d.entries.length} entries`)};
+  if((S&&S.entries&&S.entries.length)||CFG)confirmBox(`Replace the current data${CFG?' (and the Google Sheet)':''} with this file (${d.parties.length} parties, ${d.entries.length} entries)?`,'Replace',go2);else go2()}
+ catch(e){toast('This is not a HUZEFA KHATABOOK file')}};f.click()}
+
+
+// ---------- Google Sheet sync ----------
+let CFG=JSON.parse(localStorage.getItem('hk-cfg')||'null');
+(function(){const h=new URLSearchParams(location.hash.slice(1));if(h.get('u')&&h.get('k')){CFG={url:h.get('u'),key:h.get('k')};localStorage.setItem('hk-cfg',JSON.stringify(CFG));history.replaceState(null,'',location.pathname)}})();
+const SYNC={state:CFG?'wait':'off',msg:CFG?'Connecting…':'Not connected',busy:false,again:false,sheet:localStorage.getItem('hk-sheet')||''};
+function syncIcon(){return{off:'☁︎',wait:'⟳',ok:'✅',err:'⚠️',busy:'⟳'}[SYNC.state]||'☁︎'}
+function setSync(state,msg){SYNC.state=state;SYNC.msg=msg;const b=$('#sy');if(b){b.textContent=syncIcon();b.title=msg}const m=$('#symsg');if(m)m.textContent=msg}
+let syncT=null;
+function op(o){if(!CFG)return;o=JSON.parse(JSON.stringify(o));o.qid=uid();S.queue.push(o);save();setSync('wait',S.queue.length+' change(s) waiting');clearTimeout(syncT);syncT=setTimeout(()=>sync(false),800)}
+function uploadAll(){S.queue=[{op:'replaceAll',qid:uid(),parties:S.parties,entries:S.entries}];save();setSync('busy','Uploading '+S.entries.length+' entries…');sync(true)}
+async function api(body){const r=body?await fetch(CFG.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({k:CFG.key},body))})
+  :await fetch(CFG.url+'?k='+encodeURIComponent(CFG.key)+'&t='+Date.now());const j=await r.json();if(j.error)throw new Error(j.error);if(j.sheet){SYNC.sheet=j.sheet;localStorage.setItem('hk-sheet',j.sheet)}return j}
+async function sync(pull){if(!CFG)return;if(SYNC.busy){SYNC.again=true;SYNC.pull=SYNC.pull||pull;return}SYNC.busy=true;
+ try{while(S.queue.length){const batch=S.queue[0].op==='replaceAll'?[S.queue[0]]:S.queue.slice(0,200).filter(o=>o.op!=='replaceAll');
+   const big=batch[0].op==='replaceAll';setSync('busy',big?'Uploading '+batch[0].entries.length+' entries to Google Sheet…':'Saving '+S.queue.length+' change(s)…');
+   const j=await api({ops:batch});const done=new Set(j.done||[]);S.queue=S.queue.filter(o=>!done.has(o.qid));save();if(big)toast('Uploaded to Google Sheet ✓')}
+  if(pull||SYNC.pull){SYNC.pull=false;setSync('busy','Loading from Google Sheet…');const j=await api(null);
+   if(!S.queue.length){if(!j.entries.length&&!j.parties.length&&S.entries.length){SYNC.busy=false;setSync('ok','Sheet is empty');
+      confirmBox(`Your Google Sheet is empty. Upload all ${S.entries.length.toLocaleString('en-IN')} entries from this phone to it?`,'Upload',uploadAll);return}
+    S.parties=j.parties;S.entries=j.entries;S.started=1;save();rerender()}}
+  SYNC.lastOk=Date.now();setSync('ok','Synced with Google Sheet · '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}
+ catch(e){setSync('err',/Wrong key/.test(e.message)?'Wrong secret word – check Settings':(S.queue.length?'Offline – '+S.queue.length+' change(s) waiting':'Offline – showing saved copy'))}
+ finally{SYNC.busy=false;if(SYNC.again){SYNC.again=false;sync(false)}}}
+function rerender(){if(document.querySelector('.mask'))return;const a=document.activeElement;if(a&&a.id==='ql'&&a.value)return;const y=scrollY;render();scrollTo(0,y)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&CFG)sync(true)});
+addEventListener('online',()=>CFG&&sync(false));
+function sheetCard(){return`<div class="card"><h3>Google Sheet</h3>${CFG?`<p><b id="symsg">${esc(SYNC.msg)}</b><br>Every entry is saved to the Google Sheet. Changes made on another phone or in the sheet show up when the app is opened.</p>
+  ${SYNC.sheet?`<button onclick="open('${esc(SYNC.sheet)}')">Open the Sheet</button>`:''}<button class="pri" id="g1">Sync now</button><button id="g2">Link for another phone</button><button id="g3">Upload this phone's data to Sheet</button><button id="g4" style="color:var(--red)">Disconnect</button>`
+ :`<p>Paste the Web app link (ends with /exec) from the Apps Script and the secret word.</p><input id="cu" placeholder="https://script.google.com/macros/s/…/exec" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px"><input id="ck" placeholder="Secret word" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:10px"><button class="pri" id="g0">Connect</button>`}</div>`}
+function bindSheet(){const c=id=>$(id);
+ if(c('#g0'))c('#g0').onclick=()=>{const u=c('#cu').value.trim(),k=c('#ck').value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec/.test(u)||!k)return toast('Check the link and secret word');
+  CFG={url:u,key:k};localStorage.setItem('hk-cfg',JSON.stringify(CFG));S.queue=[];save();setSync('busy','Connecting…');render();sync(true)};
+ if(c('#g1'))c('#g1').onclick=()=>sync(true);
+ if(c('#g2'))c('#g2').onclick=()=>{const l=location.origin+location.pathname+'#u='+encodeURIComponent(CFG.url)+'&k='+encodeURIComponent(CFG.key);
+  if(navigator.share)navigator.share({title:'HUZEFA KHATABOOK',text:'Open this link to use HUZEFA KHATABOOK on this phone:',url:l}).catch(()=>{});else navigator.clipboard.writeText(l).then(()=>toast('Link copied'))};
+ if(c('#g3'))c('#g3').onclick=()=>confirmBox(`Replace EVERYTHING in the Google Sheet with this phone's ${S.entries.length.toLocaleString('en-IN')} entries?`,'Replace Sheet',uploadAll);
+ if(c('#g4'))c('#g4').onclick=()=>confirmBox('Disconnect this phone from the Google Sheet? (Data stays on the phone and in the sheet.)','Disconnect',()=>{CFG=null;localStorage.removeItem('hk-cfg');S.queue=[];save();setSync('off','Not connected');render()})}
+
+// ---------- boot ----------
+(async()=>{S=await load()||{parties:[],entries:[]};S.queue=S.queue||[];history.replaceState(view,'');render();if(CFG)sync(true);if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js')})();
+</script>
+</body>
+</html>
