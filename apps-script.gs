@@ -1,4 +1,4 @@
-// HUZEFA KHATABOOK – Google Sheet storage
+// HUZEFA KHATABOOK – Google Sheet storage (v2, fast sync)
 // SETUP (once, in Huzefa's Google account):
 // 1. Open a new Google Sheet (sheets.new). Name it "HUZEFA KHATABOOK".
 // 2. Extensions > Apps Script. Delete everything there and paste this whole file.
@@ -8,39 +8,45 @@
 // 5. Deploy > New deployment > gear icon > Web app.
 //    Execute as: Me.  Who has access: Anyone.  Press Deploy.
 //    Copy the "Web app" URL (ends with /exec) and paste it in the app (Settings > Google Sheet).
-// Updating the code later: Deploy > Manage deployments > pencil > Version: New version > Deploy (same URL).
+// UPDATING the code later (keeps the same link):
+//    paste the new code (keep your KEY), Save, then Deploy > Manage deployments > pencil (Edit)
+//    > Version: "New version" > Deploy.
 //
-// Tabs: "Entries" (every entry, one row each) · "Parties" (balances) · "Summary".
+// Tabs: "Entries" (every entry, one row each) · "Parties" (balances, auto formulas) · "Summary".
 // You may edit Details / amounts / dates in the Entries tab, or add new rows (fill Date, Party,
-// Details and You Gave or You Got; leave the ID columns empty). The app picks them up when opened.
-// Do not change the ID columns of existing rows.
+// Details and You Gave or You Got; leave the ID columns empty). The app picks them up.
+// Do not change the ID columns of existing rows. The "_log" tab is used for fast sync; leave it.
 
 const KEY = 'CHANGE-ME';
 
 const E_HEAD = ['Date', 'Party', 'Details', 'You Gave (−)', 'You Got (+)', 'Party ID', 'Entry ID', 'Order'];
 const P_HEAD = ['Party', 'Phone', 'Balance', 'Status', 'Total Gave', 'Total Got', 'Entries', 'Last Entry', 'Opening', 'Party ID', 'Created'];
+const NE = E_HEAD.length, NP = P_HEAD.length;
+const LOG_KEEP = 2000;
 
 function ss_() { return SpreadsheetApp.getActive(); }
 function tz_() { return ss_().getSpreadsheetTimeZone(); }
+function props_() { return PropertiesService.getScriptProperties(); }
+function rev_() { return Number(props_().getProperty('REV') || 0); }
 
 function sheet_(name, head) {
   const ss = ss_();
   let s = ss.getSheetByName(name);
   if (!s) {
     s = ss.insertSheet(name);
-    s.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#1c2b3a').setFontColor('#ffffff');
-    s.setFrozenRows(1);
+    if (head) {
+      s.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#1c2b3a').setFontColor('#ffffff');
+      s.setFrozenRows(1);
+    }
   }
   return s;
 }
-function E_() {
-  const s = sheet_('Entries', E_HEAD);
-  return s;
-}
+function E_() { return sheet_('Entries', E_HEAD); }
 function P_() { return sheet_('Parties', P_HEAD); }
+function L_() { return sheet_('_log', ['rev', 'change']); }
 
 function setup() {
-  const e = E_(), p = P_(); sheet_('Summary', ['HUZEFA KHATABOOK']);
+  const e = E_(), p = P_(); sheet_('Summary', null); L_();
   e.getRange('A:A').setNumberFormat('dd-mmm-yyyy');
   e.getRange('D:E').setNumberFormat('#,##,##0.00');
   e.getRange('F:H').setNumberFormat('@');
@@ -48,8 +54,17 @@ function setup() {
   p.getRange('J:J').setNumberFormat('@');
   p.setColumnWidth(1, 200);
   const first = ss_().getSheets()[0];
-  if (['Entries', 'Parties', 'Summary'].indexOf(first.getName()) < 0 && first.getLastRow() === 0) ss_().deleteSheet(first);
+  if (['Entries', 'Parties', 'Summary', '_log'].indexOf(first.getName()) < 0 && first.getLastRow() === 0) ss_().deleteSheet(first);
+  writeParties_(readParties_());
   Logger.log('Ready: ' + ss_().getUrl());
+}
+
+// A person typing in the sheet -> the app reloads everything on its next sync.
+function onEdit(e) {
+  try {
+    const n = e && e.range ? e.range.getSheet().getName() : '';
+    if (n === 'Entries' || n === 'Parties') bump_([{ op: 'full' }], true);
+  } catch (err) {}
 }
 
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -63,29 +78,59 @@ function iso_(v) {
 }
 function date_(iso) { const a = iso.split('-'); return new Date(+a[0], +a[1] - 1, +a[2]); }
 function num_(v) { const n = parseFloat(String(v).replace(/[₹,\s]/g, '')); return isFinite(n) ? Math.round(n * 100) / 100 : 0; }
+function find_(s, col, id) {
+  if (s.getLastRow() < 2) return -1;
+  const r = s.getRange(2, col, s.getLastRow() - 1, 1).createTextFinder(String(id)).matchEntireCell(true).findNext();
+  return r ? r.getRow() : -1;
+}
+
+// ---------- change log (for fast sync) ----------
+function bump_(ops, noLock) {
+  const lock = noLock ? null : LockService.getScriptLock(); if (lock) lock.waitLock(20000);
+  try {
+    const rev = rev_() + 1;
+    props_().setProperty('REV', String(rev));
+    const full = ops.some(function (o) { return o.op === 'full' || o.op === 'replaceAll'; });
+    const rows = full ? [[rev, '{"op":"full"}']] : ops.map(function (o) { return [rev, JSON.stringify(o)]; });
+    const L = L_();
+    L.getRange(L.getLastRow() + 1, 1, rows.length, 2).setValues(rows);
+    const n = L.getLastRow() - 1;
+    if (n > LOG_KEEP + 500) L.deleteRows(2, n - LOG_KEEP);
+    return rev;
+  } finally { if (lock) lock.releaseLock(); }
+}
+function changesSince_(since) {
+  const L = L_(), n = L.getLastRow() - 1;
+  if (n < 1) return null;
+  const v = L.getRange(2, 1, n, 2).getValues();
+  if (Number(v[0][0]) > since + 1) return null; // too old -> full reload
+  const ops = [];
+  for (let i = 0; i < v.length; i++) {
+    if (Number(v[i][0]) <= since) continue;
+    const o = JSON.parse(v[i][1]);
+    if (o.op === 'full') return null;
+    ops.push(o);
+  }
+  return ops;
+}
 
 // ---------- read everything ----------
 function readParties_() {
   const s = P_(), n = s.getLastRow();
   if (n < 2) return [];
-  return s.getRange(2, 1, n - 1, P_HEAD.length).getValues().filter(function (r) { return r[0] !== '' || r[9] !== ''; })
+  return s.getRange(2, 1, n - 1, NP).getValues().filter(function (r) { return r[0] !== '' || r[9] !== ''; })
     .map(function (r) { return { id: String(r[9] || ''), name: String(r[0]).trim(), phone: String(r[1] || ''), opening: num_(r[8]), created: r[10] ? iso_(r[10]) : '' }; });
-}
-function readEntries_() {
-  const s = E_(), n = s.getLastRow();
-  if (n < 2) return [];
-  return s.getRange(2, 1, n - 1, E_HEAD.length).getValues();
 }
 function readAll_() {
   let parties = readParties_(), fixP = false;
   parties.forEach(function (p) { if (!p.id) { p.id = uid_(); fixP = true; } if (!p.created) p.created = iso_(new Date()); });
-  const byName = {}; parties.forEach(function (p) { byName[p.name.toLowerCase()] = p; });
-  const byId = {}; parties.forEach(function (p) { byId[p.id] = p; });
-  const rows = readEntries_(); let fixE = false;
-  const entries = [];
+  const byName = {}, byId = {}; parties.forEach(function (p) { byName[p.name.toLowerCase()] = p; byId[p.id] = p; });
+  const s = E_(), n = s.getLastRow();
+  const rows = n > 1 ? s.getRange(2, 1, n - 1, NE).getValues() : [];
+  let fixE = false; const entries = [];
   rows.forEach(function (r, i) {
     const gave = num_(r[3]), got = num_(r[4]);
-    if (!gave && !got && !r[2] && !r[1]) return; // blank row
+    if (!gave && !got && !r[2] && !r[1]) return;
     let pid = String(r[5] || ''), eid = String(r[6] || '');
     if (!pid || !byId[pid]) {
       const name = String(r[1] || 'Unknown').trim(), k = name.toLowerCase();
@@ -97,92 +142,119 @@ function readAll_() {
     if (r[7] === '' || r[7] === null) { r[7] = String(Date.now() + i); fixE = true; }
     entries.push({ id: eid, pid: pid, date: iso_(r[0]), type: gave ? 'gave' : 'got', amount: gave || got, note: String(r[2] || ''), ts: Number(r[7]) || 0 });
   });
-  if (fixE) E_().getRange(2, 1, rows.length, E_HEAD.length).setValues(rows);
-  if (fixP) writeParties_(parties, entries);
+  if (fixE) s.getRange(2, 1, rows.length, NE).setValues(rows);
+  if (fixP || !hasFormulas_()) writeParties_(parties);
   return { parties: parties, entries: entries };
+}
+
+// ---------- Parties tab: balances are live formulas, so saving an entry never rewrites it ----------
+function pRow_(p, row) {
+  const j = 'J' + row, net = '(I' + row + '+E' + row + '-F' + row + ')';
+  return [p.name, p.phone || '', '=ABS' + net, '=IF(' + net + '>0.004,"You\'ll get",IF(' + net + '<-0.004,"You\'ll give","Settled"))',
+    '=SUMIFS(Entries!D:D,Entries!F:F,' + j + ')', '=SUMIFS(Entries!E:E,Entries!F:F,' + j + ')', '=COUNTIF(Entries!F:F,' + j + ')',
+    '=IF(G' + row + '=0,"",MAXIFS(Entries!A:A,Entries!F:F,' + j + '))', p.opening || 0, p.id, p.created ? date_(p.created) : ''];
+}
+function hasFormulas_() { const s = P_(); return s.getLastRow() < 2 || String(s.getRange(2, 5).getFormula()).indexOf('SUMIFS') >= 0; }
+function writeParties_(parties) {
+  parties = parties.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
+  const s = P_(), n = s.getLastRow();
+  if (n > 1) s.getRange(2, 1, n - 1, NP).clearContent();
+  if (parties.length) s.getRange(2, 1, parties.length, NP).setValues(parties.map(function (p, i) { return pRow_(p, i + 2); }));
+  s.getRange('C:C').setNumberFormat('#,##,##0.00'); s.getRange('E:F').setNumberFormat('#,##,##0.00');
+  s.getRange('H:H').setNumberFormat('dd-mmm-yyyy'); s.getRange('K:K').setNumberFormat('dd-mmm-yyyy'); s.getRange('J:J').setNumberFormat('@');
+  const sm = sheet_('Summary', null);
+  sm.clearContents();
+  sm.getRange(1, 1, 5, 2).setValues([['HUZEFA KHATABOOK', ''],
+    ["You'll get (total)", '=SUMIF(Parties!D:D,"You\'ll get",Parties!C:C)'],
+    ["You'll give (total)", '=SUMIF(Parties!D:D,"You\'ll give",Parties!C:C)'],
+    ['Parties', '=COUNTA(Parties!J2:J)'], ['Entries', '=COUNTA(Entries!G2:G)']]);
+  sm.getRange('B2:B3').setNumberFormat('₹#,##,##0.00'); sm.getRange('A1').setFontWeight('bold').setFontSize(14);
 }
 
 // ---------- write ----------
 function eRow_(e, pname) {
   return [date_(e.date), pname, e.note || '', e.type === 'gave' ? e.amount : '', e.type === 'got' ? e.amount : '', String(e.pid), String(e.id), String(e.ts == null ? Date.now() : e.ts)];
 }
-function writeAllEntries_(entries, parties) {
-  const s = E_(), pn = {}; parties.forEach(function (p) { pn[p.id] = p.name; });
-  entries = entries.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0); });
-  const n = s.getLastRow(); if (n > 1) s.getRange(2, 1, n - 1, E_HEAD.length).clearContent();
-  if (entries.length) s.getRange(2, 1, entries.length, E_HEAD.length).setValues(entries.map(function (e) { return eRow_(e, pn[e.pid] || ''); }));
-}
-function writeParties_(parties, entries) {
-  const t = {}; parties.forEach(function (p) { t[p.id] = { g: 0, r: 0, c: 0, last: '' }; });
-  entries.forEach(function (e) { const x = t[e.pid]; if (!x) return; if (e.type === 'gave') x.g += e.amount; else x.r += e.amount; x.c++; if (e.date > x.last) x.last = e.date; });
-  const rows = parties.map(function (p) {
-    const x = t[p.id], bal = Math.round(((p.opening || 0) + x.g - x.r) * 100) / 100;
-    return [p.name, p.phone || '', Math.abs(bal), bal > 0 ? "You'll get" : bal < 0 ? "You'll give" : 'Settled', x.g, x.r, x.c, x.last ? date_(x.last) : '', p.opening || 0, p.id, p.created ? date_(p.created) : ''];
-  }).sort(function (a, b) { return String(a[0]).localeCompare(String(b[0])); });
-  const s = P_(), n = s.getLastRow();
-  if (n > 1) s.getRange(2, 1, n - 1, P_HEAD.length).clearContent();
-  if (rows.length) s.getRange(2, 1, rows.length, P_HEAD.length).setValues(rows);
-  s.getRange('C:C').setNumberFormat('#,##,##0.00'); s.getRange('E:F').setNumberFormat('#,##,##0.00'); s.getRange('H:H').setNumberFormat('dd-mmm-yyyy'); s.getRange('K:K').setNumberFormat('dd-mmm-yyyy');
-  // Summary
-  let get = 0, give = 0; rows.forEach(function (r) { if (r[3] === "You'll get") get += r[2]; else if (r[3] === "You'll give") give += r[2]; });
-  const sm = sheet_('Summary', ['HUZEFA KHATABOOK']);
-  sm.clearContents();
-  sm.getRange(1, 1, 6, 2).setValues([['HUZEFA KHATABOOK', ''], ["You'll get (total)", get], ["You'll give (total)", give], ['Parties', parties.length], ['Entries', entries.length], ['Updated', new Date()]]);
-  sm.getRange('B2:B3').setNumberFormat('₹#,##,##0.00'); sm.getRange('A1').setFontWeight('bold').setFontSize(14);
-}
-
-function findRow_(s, col, id) {
-  const n = s.getLastRow(); if (n < 2) return -1;
-  const v = s.getRange(2, col, n - 1, 1).getValues();
-  for (let i = 0; i < v.length; i++) if (String(v[i][0]) === String(id)) return i + 2;
-  return -1;
-}
+function sortE_(a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0); }
 
 function apply_(ops) {
-  let parties = readParties_(); const pById = {}; parties.forEach(function (p) { pById[p.id] = p; });
-  const s = E_();
+  const parties = readParties_(); const pById = {}; parties.forEach(function (p) { pById[p.id] = p; });
+  const E = E_(), P = P_();
+  let appendE = [], partiesDirty = false, idRow = null, appendIds = {};
+  const ids = function () { // entry id -> sheet row, read once per batch
+    if (idRow) return idRow; idRow = {}; const n = E.getLastRow();
+    if (n > 1) E.getRange(2, 7, n - 1, 1).getValues().forEach(function (r, i) { if (r[0] !== '') idRow[String(r[0])] = i + 2; });
+    return idRow; };
+  const flush = function () { if (appendE.length) { const start = E.getLastRow() + 1; E.getRange(start, 1, appendE.length, NE).setValues(appendE);
+      if (idRow) appendE.forEach(function (r, i) { idRow[r[6]] = start + i; }); appendE = []; appendIds = {}; } };
   ops.forEach(function (o) {
     if (o.op === 'replaceAll') {
-      parties = o.parties.map(function (p) { return { id: p.id, name: p.name, phone: p.phone || '', opening: p.opening || 0, created: p.created || '' }; });
-      parties.forEach(function (p) { pById[p.id] = p; });
-      writeParties_(parties, []);
-      writeAllEntries_(o.entries, parties);
+      appendE = []; appendIds = {}; idRow = null;
+      const ps = o.parties.map(function (p) { return { id: p.id, name: p.name, phone: p.phone || '', opening: p.opening || 0, created: p.created || '' }; });
+      parties.length = 0; Object.keys(pById).forEach(function (k) { delete pById[k]; });
+      ps.forEach(function (p) { parties.push(p); pById[p.id] = p; });
+      const n = E.getLastRow(); if (n > 1) E.getRange(2, 1, n - 1, NE).clearContent();
+      const es = o.entries.slice().sort(sortE_);
+      if (es.length) E.getRange(2, 1, es.length, NE).setValues(es.map(function (e) { return eRow_(e, (pById[e.pid] || {}).name || ''); }));
+      partiesDirty = true;
     } else if (o.op === 'party') {
       const p = o.p, old = pById[p.id];
-      if (old) { const renamed = old.name !== p.name; old.name = p.name; old.phone = p.phone || ''; old.opening = p.opening || 0;
-        if (renamed) { const n = s.getLastRow(); if (n > 1) { const v = s.getRange(2, 2, n - 1, 5).getValues(); let ch = false;
-          v.forEach(function (r) { if (String(r[4]) === p.id) { r[0] = p.name; ch = true; } }); if (ch) s.getRange(2, 2, n - 1, 5).setValues(v); } } }
-      else { const np = { id: p.id, name: p.name, phone: p.phone || '', opening: p.opening || 0, created: p.created || '' }; parties.push(np); pById[p.id] = np; }
+      if (old) {
+        const renamed = old.name !== p.name;
+        old.name = p.name; old.phone = p.phone || ''; old.opening = p.opening || 0;
+        const row = find_(P, 10, p.id);
+        if (row > 0 && !renamed) { P.getRange(row, 1, 1, 2).setValues([[old.name, old.phone]]); P.getRange(row, 9).setValue(old.opening); }
+        else partiesDirty = true;
+        if (renamed) {
+          flush(); const n = E.getLastRow();
+          if (n > 1) { const v = E.getRange(2, 2, n - 1, 5).getValues(); let ch = false;
+            v.forEach(function (r) { if (String(r[4]) === p.id) { r[0] = p.name; ch = true; } });
+            if (ch) E.getRange(2, 2, n - 1, 1).setValues(v.map(function (r) { return [r[0]]; })); }
+        }
+      } else {
+        const np = { id: p.id, name: p.name, phone: p.phone || '', opening: p.opening || 0, created: p.created || '' };
+        parties.push(np); pById[p.id] = np;
+        if (!partiesDirty) { const row = P.getLastRow() + 1; P.getRange(row, 1, 1, NP).setValues([pRow_(np, row)]); }
+      }
     } else if (o.op === 'delParty') {
-      parties = parties.filter(function (p) { return p.id !== o.id; }); delete pById[o.id];
-      const n = s.getLastRow(); if (n > 1) { const v = s.getRange(2, 1, n - 1, E_HEAD.length).getValues();
+      flush();
+      const i = parties.findIndex(function (p) { return p.id === o.id; }); if (i >= 0) parties.splice(i, 1); delete pById[o.id];
+      idRow = null; const n = E.getLastRow();
+      if (n > 1) { const v = E.getRange(2, 1, n - 1, NE).getValues();
         const keep = v.filter(function (r) { return String(r[5]) !== o.id; });
-        if (keep.length !== v.length) { s.getRange(2, 1, n - 1, E_HEAD.length).clearContent(); if (keep.length) s.getRange(2, 1, keep.length, E_HEAD.length).setValues(keep); } }
+        if (keep.length !== v.length) { E.getRange(2, 1, n - 1, NE).clearContent(); if (keep.length) E.getRange(2, 1, keep.length, NE).setValues(keep); } }
+      partiesDirty = true;
     } else if (o.op === 'entry') {
-      const e = o.e, row = findRow_(s, 7, e.id), pn = (pById[e.pid] || {}).name || '';
-      if (row > 0) s.getRange(row, 1, 1, E_HEAD.length).setValues([eRow_(e, pn)]);
-      else s.appendRow(eRow_(e, pn));
+      const e = o.e, pn = (pById[e.pid] || {}).name || '';
+      const row = ids()[String(e.id)];
+      if (row) E.getRange(row, 1, 1, NE).setValues([eRow_(e, pn)]);
+      else if (appendIds[e.id] !== undefined) appendE[appendIds[e.id]] = eRow_(e, pn);
+      else { appendIds[e.id] = appendE.length; appendE.push(eRow_(e, pn)); }
     } else if (o.op === 'delEntry') {
-      const row = findRow_(s, 7, o.id); if (row > 0) s.deleteRow(row);
+      flush(); const row = ids()[String(o.id)]; if (row) { E.deleteRow(row); idRow = null; }
     }
   });
-  return parties;
+  flush();
+  if (partiesDirty) writeParties_(parties);
 }
 
 function doGet(e) {
-  if ((e.parameter || {}).k !== KEY) return out_({ error: 'Wrong key' });
+  const q = e.parameter || {};
+  if (q.k !== KEY) return out_({ error: 'Wrong key' });
+  const cur = rev_(), since = q.rev === undefined || q.rev === '' ? -1 : Number(q.rev);
+  if (since === cur && since > 0) return out_({ ok: true, rev: cur, same: true });
+  if (since > 0) { const ops = changesSince_(since); if (ops) return out_({ ok: true, rev: cur, ops: ops }); }
+  if (cur === 0) props_().setProperty('REV', '1');
   const d = readAll_();
-  return out_({ ok: true, parties: d.parties, entries: d.entries, sheet: ss_().getUrl() });
+  return out_({ ok: true, rev: rev_(), parties: d.parties, entries: d.entries, sheet: ss_().getUrl() });
 }
 function doPost(e) {
   const d = JSON.parse(e.postData.contents);
   if (d.k !== KEY) return out_({ error: 'Wrong key' });
+  const ops = d.ops || [];
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try {
-    const parties = apply_(d.ops || []);
-    writeParties_(parties, []);          // save new/renamed parties first
-    const all = readAll_();
-    writeParties_(all.parties, all.entries); // balances + Summary
-    return out_({ ok: true, done: (d.ops || []).map(function (o) { return o.qid; }), entries: all.entries.length, sheet: ss_().getUrl() });
-  } finally { lock.releaseLock(); }
+  try { apply_(ops); } finally { lock.releaseLock(); }
+  const logOps = ops.map(function (o) { const x = JSON.parse(JSON.stringify(o)); delete x.qid; return x; });
+  const rev = ops.length ? bump_(logOps) : rev_();
+  return out_({ ok: true, done: ops.map(function (o) { return o.qid; }), rev: rev, sheet: ss_().getUrl() });
 }
