@@ -30,8 +30,8 @@ main{max-width:720px;margin:0 auto;padding-bottom:110px}
 .get{color:var(--green)}.give{color:var(--red)}
 .search{padding:0 12px 8px;display:flex;gap:8px}
 .search input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
-.sx{position:relative;flex:1;display:flex;min-width:0}.sx input{flex:1;min-width:0;padding-right:40px!important}
-.sxb{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:0;border-radius:50%;background:#e5e7eb;color:#374151;font-size:15px;font-weight:700;display:none;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.sxi{padding-right:42px!important;min-width:0}
+.sxb{flex:none;align-self:center;margin-left:-44px;margin-right:8px;width:32px;height:32px;border:0;border-radius:50%;background:#e5e7eb;color:#374151;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;position:relative;z-index:1;visibility:hidden}
 .search select{border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 8px}
 .list{background:var(--card);margin:0 12px;border-radius:12px;overflow:hidden}
 .row{display:flex;align-items:center;gap:12px;padding:11px 12px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -762,17 +762,19 @@ function bindSheet(){const c=id=>$(id);
  if(c('#g4'))c('#g4').onclick=()=>confirmBox('Disconnect this phone from the Google Sheet? (Data stays on the phone and in the sheet.)','Disconnect',()=>{CFG=null;localStorage.removeItem('hk-cfg');S.queue=[];save();setSync('off','Not connected');render()})}
 
 // ---------- auto update: load the newest version by itself ----------
-const APP_V='14';
+const APP_V='15';
 async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});const j=await r.json();
  if(j.v&&j.v!==APP_V){if(document.querySelector('.mask')){setTimeout(checkUpdate,15000);return}save();setTimeout(()=>location.reload(),300)}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 setInterval(checkUpdate,120000);setTimeout(checkUpdate,3000);
 // ---------- ✕ clear button on every search box ----------
-function clearable(){document.querySelectorAll('#q,#rq').forEach(inp=>{if(inp.parentNode.classList.contains('sx'))return;
- const w=document.createElement('span');w.className='sx';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
- const b=document.createElement('button');b.type='button';b.className='sxb';b.textContent='✕';b.setAttribute('aria-label','Clear');w.appendChild(b);
- const vis=()=>b.style.display=inp.value?'flex':'none';vis();inp.addEventListener('input',vis);
- b.onclick=()=>{inp.value='';inp.dispatchEvent(new Event('input'));const n=document.getElementById(inp.id);if(n){n.focus();const nb=n.parentNode.querySelector('.sxb');if(nb)nb.style.display='none'}}})}
+function clearable(){document.querySelectorAll('#q,#rq').forEach(inp=>{if(inp.nextElementSibling&&inp.nextElementSibling.classList.contains('sxb'))return;
+ // the ✕ is added NEXT to the box (the box itself is never moved, so the keyboard stays open)
+ const b=document.createElement('button');b.type='button';b.className='sxb';b.textContent='✕';b.setAttribute('aria-label','Clear');b.tabIndex=-1;
+ inp.classList.add('sxi');inp.insertAdjacentElement('afterend',b);
+ const vis=()=>b.style.visibility=inp.value?'visible':'hidden';vis();inp.addEventListener('input',vis);
+ b.addEventListener('mousedown',e=>e.preventDefault());
+ b.onclick=()=>{inp.value='';inp.dispatchEvent(new Event('input'));const n=document.getElementById(inp.id);if(n){n.focus();const nb=n.nextElementSibling;if(nb&&nb.classList.contains('sxb'))nb.style.visibility='hidden'}}})}
 new MutationObserver(clearable).observe(document.getElementById('app'),{childList:true,subtree:true});
 // ---------- boot ----------
 (async()=>{S=await load()||{parties:[],entries:[]};S.queue=S.queue||[];history.replaceState(view,'');render();if(CFG)sync(true);if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js')})();
